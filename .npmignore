@@ -1,0 +1,11 @@
+node_modules/
+mcp_err.log
+.claude/
+.vscode/
+.env
+.env.*
+!.env.example
+*.md
+!README.md
+test-mcp.js
+examples/

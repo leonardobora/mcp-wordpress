@@ -1,0 +1,34 @@
+{
+  "name": "@leonardobora/mcp-wordpress",
+  "version": "1.0.0",
+  "description": "MCP server for WordPress REST API — manage pages, posts, shortcodes and Elementor content from Claude Code.",
+  "type": "module",
+  "main": "src/server.js",
+  "bin": {
+    "mcp-wordpress": "src/server.js"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node test-mcp.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.1"
+  },
+  "keywords": [
+    "mcp",
+    "wordpress",
+    "claude-code",
+    "elementor",
+    "shortcodes",
+    "model-context-protocol"
+  ],
+  "author": "Leonardo Bora",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/leonardobora/mcp-wordpress"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
