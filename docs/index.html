@@ -1,0 +1,1634 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MCP WordPress — Gerencie WordPress com IA direto do terminal</title>
+    <meta name="description" content="Servidor MCP open-source que conecta Claude Code ao WordPress. Manipulação cirúrgica de shortcodes e integração nativa com Elementor.">
+    <meta property="og:title" content="MCP WordPress — Gerencie WordPress com IA direto do terminal">
+    <meta property="og:description" content="Servidor MCP open-source para WordPress. Shortcode surgery + Elementor-aware. 14 ferramentas, setup em 5 minutos.">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://leonardobora.github.io/mcp-wordpress/">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #050508;
+            --bg-card: #0d0d12;
+            --bg-card-hover: #13131a;
+            --border: #1e1e2a;
+            --border-hover: #2a2a3a;
+            --text: #f0f0f5;
+            --text-muted: #8888a0;
+            --accent: #3b82f6;
+            --accent-hover: #2563eb;
+            --accent-glow: rgba(59, 130, 246, 0.2);
+            --green: #22c55e;
+            --green-glow: rgba(34, 197, 94, 0.15);
+            --purple: #a855f7;
+            --purple-glow: rgba(168, 85, 247, 0.15);
+            --orange: #f97316;
+            --orange-glow: rgba(249, 115, 22, 0.15);
+            --cyan: #06b6d4;
+            --radius: 16px;
+            --font: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            --mono: 'JetBrains Mono', 'Fira Code', monospace;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html { scroll-behavior: smooth; }
+
+        body {
+            font-family: var(--font);
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.6;
+            -webkit-font-smoothing: antialiased;
+            overflow-x: hidden;
+        }
+
+        /* ─── Scrollbar ─── */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: var(--bg); }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--border-hover); }
+
+        /* ─── Layout ─── */
+        .container { max-width: 1100px; margin: 0 auto; padding: 0 24px; }
+        section { padding: 120px 0; position: relative; }
+
+        /* ─── Animated background ─── */
+        .bg-grid {
+            position: fixed;
+            inset: 0;
+            z-index: -2;
+            background-image:
+                linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+            background-size: 60px 60px;
+            mask-image: radial-gradient(ellipse at 50% 50%, black 30%, transparent 80%);
+        }
+
+        /* Floating orbs */
+        .orb {
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(80px);
+            opacity: 0.4;
+            pointer-events: none;
+            z-index: -1;
+            animation: orbFloat 20s ease-in-out infinite;
+        }
+
+        .orb-1 {
+            width: 500px; height: 500px;
+            background: var(--accent-glow);
+            top: -100px; left: -100px;
+            animation-delay: 0s;
+        }
+
+        .orb-2 {
+            width: 400px; height: 400px;
+            background: var(--purple-glow);
+            top: 40%; right: -150px;
+            animation-delay: -7s;
+            animation-duration: 25s;
+        }
+
+        .orb-3 {
+            width: 350px; height: 350px;
+            background: var(--green-glow);
+            bottom: 10%; left: 10%;
+            animation-delay: -14s;
+            animation-duration: 22s;
+        }
+
+        @keyframes orbFloat {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            25% { transform: translate(40px, -60px) scale(1.1); }
+            50% { transform: translate(-30px, 40px) scale(0.95); }
+            75% { transform: translate(50px, 20px) scale(1.05); }
+        }
+
+        /* ─── Reveal animations ─── */
+        .reveal {
+            opacity: 0;
+            transform: translateY(40px);
+            transition: opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1), transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .reveal.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .reveal-delay-1 { transition-delay: 0.1s; }
+        .reveal-delay-2 { transition-delay: 0.2s; }
+        .reveal-delay-3 { transition-delay: 0.3s; }
+        .reveal-delay-4 { transition-delay: 0.4s; }
+
+        /* ─── Nav ─── */
+        nav {
+            position: fixed;
+            top: 0; left: 0; right: 0;
+            z-index: 100;
+            background: rgba(5, 5, 8, 0.7);
+            backdrop-filter: blur(20px);
+            border-bottom: 1px solid transparent;
+            transition: border-color 0.3s, background 0.3s;
+        }
+
+        nav.scrolled {
+            border-bottom-color: var(--border);
+            background: rgba(5, 5, 8, 0.9);
+        }
+
+        nav .container {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            height: 64px;
+        }
+
+        nav .logo {
+            font-weight: 800;
+            font-size: 1.1rem;
+            color: var(--text);
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        nav .logo-icon {
+            width: 32px; height: 32px;
+            background: linear-gradient(135deg, var(--accent), var(--purple));
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.8rem;
+            font-family: var(--mono);
+            font-weight: 700;
+            color: white;
+        }
+
+        nav .links {
+            display: flex;
+            gap: 32px;
+            align-items: center;
+        }
+
+        nav .links a {
+            color: var(--text-muted);
+            text-decoration: none;
+            font-size: 0.9rem;
+            font-weight: 500;
+            transition: color 0.2s;
+        }
+
+        nav .links a:hover { color: var(--text); }
+
+        nav .btn-nav {
+            background: var(--accent);
+            color: white !important;
+            padding: 8px 20px;
+            border-radius: 8px;
+            font-weight: 600;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        nav .btn-nav:hover {
+            background: var(--accent-hover);
+            transform: translateY(-1px);
+        }
+
+        /* ─── Hero ─── */
+        .hero {
+            padding-top: 160px;
+            padding-bottom: 80px;
+            text-align: center;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+        }
+
+        .hero .container { width: 100%; }
+
+        .hero .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(34, 197, 94, 0.08);
+            border: 1px solid rgba(34, 197, 94, 0.2);
+            padding: 8px 20px;
+            border-radius: 100px;
+            font-size: 0.85rem;
+            color: var(--green);
+            margin-bottom: 32px;
+            font-weight: 500;
+        }
+
+        .hero .badge .dot {
+            width: 8px; height: 8px;
+            background: var(--green);
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+            box-shadow: 0 0 8px var(--green);
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.5; transform: scale(0.8); }
+        }
+
+        .hero h1 {
+            font-size: clamp(2.8rem, 7vw, 4.5rem);
+            font-weight: 900;
+            line-height: 1.08;
+            margin-bottom: 28px;
+            letter-spacing: -0.04em;
+        }
+
+        .hero h1 .line-2 {
+            display: block;
+            background: linear-gradient(135deg, var(--accent) 0%, var(--purple) 50%, var(--cyan) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            background-size: 200% 200%;
+            animation: gradientShift 5s ease-in-out infinite;
+        }
+
+        @keyframes gradientShift {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+        }
+
+        .hero .subtitle {
+            font-size: 1.2rem;
+            color: var(--text-muted);
+            max-width: 600px;
+            margin: 0 auto 44px;
+            line-height: 1.75;
+        }
+
+        .hero .cta-group {
+            display: flex;
+            gap: 16px;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 14px 28px;
+            border-radius: 12px;
+            font-size: 1rem;
+            font-weight: 600;
+            text-decoration: none;
+            transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+            cursor: pointer;
+            border: none;
+            font-family: var(--font);
+            position: relative;
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            color: white;
+            box-shadow: 0 0 20px var(--accent-glow);
+        }
+
+        .btn-primary:hover {
+            background: var(--accent-hover);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 30px var(--accent-glow);
+        }
+
+        .btn-secondary {
+            background: rgba(255,255,255,0.05);
+            color: var(--text);
+            border: 1px solid var(--border);
+            backdrop-filter: blur(10px);
+        }
+
+        .btn-secondary:hover {
+            background: rgba(255,255,255,0.08);
+            border-color: var(--border-hover);
+            transform: translateY(-2px);
+        }
+
+        .install-hint {
+            font-family: var(--mono);
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            background: rgba(255,255,255,0.03);
+            border: 1px solid var(--border);
+            border-radius: 100px;
+            padding: 10px 24px;
+            display: inline-flex;
+            align-items: center;
+            gap: 12px;
+            margin-top: 16px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .install-hint:hover {
+            border-color: var(--accent);
+            background: rgba(59, 130, 246, 0.05);
+        }
+
+        .install-hint .copy-icon { color: var(--text-muted); transition: color 0.2s; }
+        .install-hint:hover .copy-icon { color: var(--accent); }
+        .install-hint.copied { border-color: var(--green); }
+        .install-hint.copied .copy-icon { color: var(--green); }
+
+        /* ─── Terminal ─── */
+        .terminal {
+            max-width: 720px;
+            margin: 64px auto 0;
+            background: rgba(13, 13, 18, 0.8);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            overflow: hidden;
+            text-align: left;
+            backdrop-filter: blur(20px);
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5), 0 0 40px var(--accent-glow);
+        }
+
+        .terminal-bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 14px 18px;
+            background: rgba(255,255,255,0.03);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .terminal-dot { width: 12px; height: 12px; border-radius: 50%; }
+        .terminal-dot.red { background: #ef4444; }
+        .terminal-dot.yellow { background: #eab308; }
+        .terminal-dot.green { background: #22c55e; }
+
+        .terminal-bar .title {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            margin-left: 8px;
+            font-family: var(--mono);
+        }
+
+        .terminal-body {
+            padding: 24px;
+            font-family: var(--mono);
+            font-size: 0.88rem;
+            line-height: 2;
+            min-height: 180px;
+        }
+
+        .terminal-line { opacity: 0; transform: translateY(8px); }
+        .terminal-line.visible { opacity: 1; transform: translateY(0); transition: all 0.4s ease; }
+
+        .t-prompt { color: var(--green); }
+        .t-cmd { color: var(--text); }
+        .t-out { color: var(--text-muted); }
+        .t-accent { color: var(--accent); }
+        .t-success { color: var(--green); }
+        .t-tag { color: var(--purple); }
+
+        .cursor {
+            display: inline-block;
+            width: 8px;
+            height: 16px;
+            background: var(--accent);
+            vertical-align: text-bottom;
+            animation: blink 1s step-end infinite;
+        }
+
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+        /* ─── Stats bar ─── */
+        .stats-bar {
+            display: flex;
+            justify-content: center;
+            gap: 48px;
+            padding: 80px 0 0;
+            flex-wrap: wrap;
+        }
+
+        .stat {
+            text-align: center;
+        }
+
+        .stat-number {
+            font-size: 2.5rem;
+            font-weight: 900;
+            letter-spacing: -0.03em;
+            background: linear-gradient(135deg, var(--text), var(--text-muted));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .stat-label {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+
+        /* ─── Section styles ─── */
+        .section-label {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--accent);
+            text-transform: uppercase;
+            letter-spacing: 0.15em;
+            margin-bottom: 16px;
+        }
+
+        .section-title {
+            font-size: clamp(2rem, 4.5vw, 2.8rem);
+            font-weight: 900;
+            letter-spacing: -0.03em;
+            margin-bottom: 16px;
+            line-height: 1.15;
+        }
+
+        .section-subtitle {
+            font-size: 1.1rem;
+            color: var(--text-muted);
+            max-width: 560px;
+            margin-bottom: 64px;
+            line-height: 1.7;
+        }
+
+        /* Glowing divider */
+        .glow-divider {
+            height: 1px;
+            background: linear-gradient(90deg, transparent, var(--accent), transparent);
+            opacity: 0.3;
+            margin: 0 auto;
+            max-width: 400px;
+        }
+
+        /* ─── Features ─── */
+        .features-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 20px;
+        }
+
+        .feature-card {
+            background: rgba(13, 13, 18, 0.6);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 36px;
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            backdrop-filter: blur(10px);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .feature-card::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: var(--radius);
+            padding: 1px;
+            background: linear-gradient(135deg, transparent 40%, var(--accent-glow));
+            mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            mask-composite: exclude;
+            -webkit-mask-composite: xor;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .feature-card:hover::before { opacity: 1; }
+
+        .feature-card:hover {
+            transform: translateY(-4px);
+            border-color: var(--border-hover);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+        }
+
+        .feature-icon {
+            width: 52px; height: 52px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 20px;
+            position: relative;
+        }
+
+        .feature-icon::after {
+            content: '';
+            position: absolute;
+            inset: -4px;
+            border-radius: 14px;
+            opacity: 0.3;
+            filter: blur(10px);
+        }
+
+        .feature-icon.blue { background: rgba(59, 130, 246, 0.12); }
+        .feature-icon.blue::after { background: var(--accent); }
+        .feature-icon.purple { background: rgba(168, 85, 247, 0.12); }
+        .feature-icon.purple::after { background: var(--purple); }
+        .feature-icon.green { background: rgba(34, 197, 94, 0.12); }
+        .feature-icon.green::after { background: var(--green); }
+        .feature-icon.orange { background: rgba(249, 115, 22, 0.12); }
+        .feature-icon.orange::after { background: var(--orange); }
+
+        .feature-card h3 {
+            font-size: 1.2rem;
+            font-weight: 700;
+            margin-bottom: 10px;
+        }
+
+        .feature-card p {
+            color: var(--text-muted);
+            font-size: 0.95rem;
+            line-height: 1.65;
+        }
+
+        .feature-card code {
+            font-family: var(--mono);
+            font-size: 0.85rem;
+            padding: 2px 8px;
+            background: rgba(168, 85, 247, 0.1);
+            border-radius: 4px;
+        }
+
+        /* ─── Workflow visual ─── */
+        .workflow {
+            padding: 120px 0;
+            position: relative;
+        }
+
+        .workflow-visual {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            gap: 32px;
+            align-items: center;
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        .workflow-side {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 32px;
+        }
+
+        .workflow-side h3 {
+            font-size: 1rem;
+            font-weight: 700;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .workflow-side ul {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .workflow-side li {
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            line-height: 1.5;
+        }
+
+        .workflow-arrow {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            color: var(--accent);
+        }
+
+        .workflow-arrow .arrow-line {
+            width: 2px;
+            height: 40px;
+            background: linear-gradient(to bottom, transparent, var(--accent), transparent);
+        }
+
+        .workflow-side.before li .icon { color: var(--orange); }
+        .workflow-side.after li .icon { color: var(--green); }
+
+        .workflow-side.after {
+            border-color: rgba(59, 130, 246, 0.3);
+            box-shadow: 0 0 30px var(--accent-glow);
+        }
+
+        /* ─── Comparison ─── */
+        .comparison-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+            max-width: 900px;
+        }
+
+        .comparison-card {
+            background: rgba(13, 13, 18, 0.6);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 40px;
+            backdrop-filter: blur(10px);
+        }
+
+        .comparison-card.highlight {
+            border-color: rgba(59, 130, 246, 0.4);
+            box-shadow: 0 0 50px var(--accent-glow), inset 0 1px 0 rgba(59, 130, 246, 0.1);
+            background: rgba(59, 130, 246, 0.03);
+        }
+
+        .comparison-card h3 {
+            font-size: 1.15rem;
+            font-weight: 700;
+            margin-bottom: 24px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .comparison-card ul {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .comparison-card li {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            font-size: 0.95rem;
+            color: var(--text-muted);
+            line-height: 1.5;
+        }
+
+        .comparison-card li .icon { flex-shrink: 0; margin-top: 2px; }
+        .comparison-card.highlight li .icon { color: var(--green); }
+
+        /* ─── How it works ─── */
+        .steps {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 24px;
+            position: relative;
+        }
+
+        .steps::before {
+            content: '';
+            position: absolute;
+            top: 60px;
+            left: 16.66%;
+            right: 16.66%;
+            height: 2px;
+            background: linear-gradient(90deg, var(--accent), var(--purple), var(--green));
+            opacity: 0.2;
+        }
+
+        .step {
+            background: rgba(13, 13, 18, 0.6);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 40px 32px;
+            text-align: center;
+            position: relative;
+            backdrop-filter: blur(10px);
+            transition: all 0.3s;
+        }
+
+        .step:hover {
+            transform: translateY(-4px);
+            border-color: var(--border-hover);
+        }
+
+        .step-number {
+            width: 48px; height: 48px;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            font-weight: 800;
+            margin-bottom: 20px;
+            position: relative;
+            z-index: 1;
+        }
+
+        .step:nth-child(1) .step-number { background: rgba(59, 130, 246, 0.15); color: var(--accent); }
+        .step:nth-child(2) .step-number { background: var(--purple-glow); color: var(--purple); }
+        .step:nth-child(3) .step-number { background: var(--green-glow); color: var(--green); }
+
+        .step h3 {
+            font-size: 1.1rem;
+            font-weight: 700;
+            margin-bottom: 10px;
+        }
+
+        .step p {
+            color: var(--text-muted);
+            font-size: 0.9rem;
+            line-height: 1.6;
+        }
+
+        .step code {
+            display: block;
+            margin-top: 16px;
+            background: rgba(0,0,0,0.3);
+            padding: 12px 16px;
+            border-radius: 10px;
+            font-family: var(--mono);
+            font-size: 0.82rem;
+            color: var(--green);
+            border: 1px solid var(--border);
+            text-align: left;
+        }
+
+        /* ─── Audiences ─── */
+        .audiences-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+        }
+
+        .audience-card {
+            background: rgba(13, 13, 18, 0.6);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 44px;
+            backdrop-filter: blur(10px);
+            transition: all 0.3s;
+        }
+
+        .audience-card:hover {
+            transform: translateY(-4px);
+            border-color: var(--border-hover);
+        }
+
+        .audience-card .tag {
+            display: inline-block;
+            font-size: 0.78rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            padding: 5px 14px;
+            border-radius: 8px;
+            margin-bottom: 24px;
+        }
+
+        .audience-card .tag.dev { background: var(--purple-glow); color: var(--purple); }
+        .audience-card .tag.business { background: var(--orange-glow); color: var(--orange); }
+
+        .audience-card h3 {
+            font-size: 1.35rem;
+            font-weight: 800;
+            margin-bottom: 14px;
+        }
+
+        .audience-card p {
+            color: var(--text-muted);
+            font-size: 0.95rem;
+            margin-bottom: 24px;
+            line-height: 1.7;
+        }
+
+        .audience-card ul {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin-bottom: 28px;
+        }
+
+        .audience-card li {
+            font-size: 0.95rem;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .audience-card li .check { color: var(--green); font-weight: bold; }
+
+        /* ─── Roadmap ─── */
+        .roadmap-items {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 16px;
+            max-width: 800px;
+        }
+
+        .roadmap-item {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            background: rgba(13, 13, 18, 0.6);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 20px 24px;
+            backdrop-filter: blur(10px);
+            transition: all 0.3s;
+        }
+
+        .roadmap-item:hover {
+            border-color: var(--border-hover);
+            transform: translateX(4px);
+        }
+
+        .roadmap-item .status {
+            width: 10px; height: 10px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        .roadmap-item .status.done { background: var(--green); box-shadow: 0 0 8px var(--green-glow); }
+        .roadmap-item .status.next { background: var(--accent); box-shadow: 0 0 8px var(--accent-glow); animation: pulse 2s infinite; }
+        .roadmap-item .status.planned { background: var(--text-muted); opacity: 0.4; }
+
+        .roadmap-item span {
+            font-size: 0.95rem;
+            color: var(--text-muted);
+        }
+
+        .roadmap-item .label {
+            font-size: 0.7rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            padding: 2px 8px;
+            border-radius: 4px;
+            margin-left: auto;
+        }
+
+        .roadmap-item .label.v1 { background: var(--green-glow); color: var(--green); }
+        .roadmap-item .label.v11 { background: rgba(59, 130, 246, 0.12); color: var(--accent); }
+        .roadmap-item .label.v12 { background: var(--purple-glow); color: var(--purple); }
+
+        /* ─── Contact ─── */
+        .contact-wrapper {
+            max-width: 580px;
+            margin: 0 auto;
+            text-align: center;
+        }
+
+        .contact-wrapper .section-subtitle {
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        .contact-form {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            text-align: left;
+        }
+
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+
+        .form-group label {
+            display: block;
+            font-size: 0.85rem;
+            font-weight: 500;
+            color: var(--text-muted);
+            margin-bottom: 8px;
+        }
+
+        .form-group input,
+        .form-group select,
+        .form-group textarea {
+            width: 100%;
+            padding: 14px 18px;
+            background: rgba(13, 13, 18, 0.8);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            color: var(--text);
+            font-family: var(--font);
+            font-size: 0.95rem;
+            transition: all 0.2s;
+        }
+
+        .form-group input:focus,
+        .form-group select:focus,
+        .form-group textarea:focus {
+            outline: none;
+            border-color: var(--accent);
+            box-shadow: 0 0 20px var(--accent-glow);
+        }
+
+        .form-group input::placeholder,
+        .form-group textarea::placeholder {
+            color: #555;
+        }
+
+        .form-group textarea { resize: vertical; min-height: 110px; }
+
+        .form-group select {
+            appearance: none;
+            cursor: pointer;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%238888a0' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 16px center;
+        }
+
+        .form-submit { margin-top: 8px; }
+
+        .form-submit .btn {
+            width: 100%;
+            justify-content: center;
+            padding: 16px;
+            font-size: 1rem;
+        }
+
+        .form-note {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            text-align: center;
+            margin-top: 12px;
+        }
+
+        .form-success {
+            display: none;
+            text-align: center;
+            padding: 40px;
+            background: rgba(34, 197, 94, 0.05);
+            border: 1px solid rgba(34, 197, 94, 0.2);
+            border-radius: var(--radius);
+        }
+
+        .form-success.visible { display: block; }
+
+        .form-success svg {
+            margin-bottom: 16px;
+        }
+
+        .form-success h3 {
+            font-size: 1.2rem;
+            margin-bottom: 8px;
+        }
+
+        .form-success p { color: var(--text-muted); }
+
+        /* ─── Footer ─── */
+        footer {
+            padding: 48px 0;
+            border-top: 1px solid var(--border);
+        }
+
+        footer .container {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        footer .footer-links {
+            display: flex;
+            gap: 24px;
+        }
+
+        footer .footer-links a {
+            color: var(--text-muted);
+            text-decoration: none;
+            font-size: 0.9rem;
+            transition: color 0.2s;
+        }
+
+        footer .footer-links a:hover { color: var(--text); }
+        footer p { color: var(--text-muted); font-size: 0.85rem; }
+
+        /* ─── Responsive ─── */
+        @media (max-width: 768px) {
+            section { padding: 80px 0; }
+            .hero { padding-top: 120px; min-height: auto; }
+            nav .links a:not(.btn-nav) { display: none; }
+            .features-grid,
+            .comparison-grid,
+            .audiences-grid,
+            .roadmap-items { grid-template-columns: 1fr; }
+            .steps { grid-template-columns: 1fr; }
+            .steps::before { display: none; }
+            .form-row { grid-template-columns: 1fr; }
+            .terminal-body { font-size: 0.78rem; padding: 16px; }
+            .workflow-visual { grid-template-columns: 1fr; }
+            .workflow-arrow { transform: rotate(90deg); }
+            .stats-bar { gap: 32px; }
+            footer .container { flex-direction: column; gap: 16px; text-align: center; }
+        }
+
+        /* ─── Mouse follower ─── */
+        .mouse-glow {
+            position: fixed;
+            width: 300px; height: 300px;
+            background: radial-gradient(circle, var(--accent-glow), transparent 70%);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 0;
+            opacity: 0;
+            transition: opacity 0.3s;
+            transform: translate(-50%, -50%);
+        }
+
+        body:hover .mouse-glow { opacity: 0.5; }
+    </style>
+</head>
+<body>
+
+<!-- Visual effects -->
+<div class="bg-grid"></div>
+<div class="orb orb-1"></div>
+<div class="orb orb-2"></div>
+<div class="orb orb-3"></div>
+<div class="mouse-glow" id="mouseGlow"></div>
+
+<!-- Nav -->
+<nav id="navbar">
+    <div class="container">
+        <a href="#" class="logo">
+            <span class="logo-icon">&lt;/&gt;</span>
+            mcp-wordpress
+        </a>
+        <div class="links">
+            <a href="#features">Features</a>
+            <a href="#diferencial">Diferencial</a>
+            <a href="#how-it-works">Setup</a>
+            <a href="#contato">Contato</a>
+            <a href="https://github.com/leonardobora/mcp-wordpress" target="_blank" class="btn-nav">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
+                GitHub
+            </a>
+        </div>
+    </div>
+</nav>
+
+<!-- Hero -->
+<section class="hero">
+    <div class="container">
+        <div class="reveal">
+            <div class="badge">
+                <span class="dot"></span>
+                v1.0 publicado no npm
+            </div>
+        </div>
+        <h1 class="reveal reveal-delay-1">
+            Gerencie WordPress
+            <span class="line-2">direto do terminal</span>
+        </h1>
+        <p class="subtitle reveal reveal-delay-2">
+            Servidor MCP open-source que conecta Claude Code ao seu site WordPress.
+            Manipulação cirúrgica de shortcodes e integração nativa com Elementor,
+            sem abrir o painel do WordPress.
+        </p>
+        <div class="cta-group reveal reveal-delay-3">
+            <a href="https://github.com/leonardobora/mcp-wordpress" target="_blank" class="btn btn-primary">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
+                Ver no GitHub
+            </a>
+            <a href="#contato" class="btn btn-secondary">Quero modernizar meu site</a>
+        </div>
+        <div class="reveal reveal-delay-3">
+            <div class="install-hint" id="installHint" onclick="copyInstall()">
+                <span>$ npx @leonardobora/mcp-wordpress</span>
+                <svg class="copy-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+            </div>
+        </div>
+
+        <!-- Terminal -->
+        <div class="terminal reveal reveal-delay-4">
+            <div class="terminal-bar">
+                <span class="terminal-dot red"></span>
+                <span class="terminal-dot yellow"></span>
+                <span class="terminal-dot green"></span>
+                <span class="title">claude-code ~/meu-site</span>
+            </div>
+            <div class="terminal-body" id="terminalBody">
+                <!-- Lines injected by JS -->
+            </div>
+        </div>
+
+        <!-- Stats -->
+        <div class="stats-bar reveal">
+            <div class="stat">
+                <div class="stat-number" data-target="14">0</div>
+                <div class="stat-label">Ferramentas</div>
+            </div>
+            <div class="stat">
+                <div class="stat-number" data-target="6">0</div>
+                <div class="stat-label">Cache plugins</div>
+            </div>
+            <div class="stat">
+                <div class="stat-number" data-target="3">0</div>
+                <div class="stat-label">Variáveis de config</div>
+            </div>
+            <div class="stat">
+                <div class="stat-number" data-target="5">0</div>
+                <div class="stat-label">Min. de setup</div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<div class="glow-divider"></div>
+
+<!-- Features -->
+<section class="features" id="features">
+    <div class="container">
+        <p class="section-label reveal">Features</p>
+        <h2 class="section-title reveal">14 ferramentas. Uma conversa no terminal.</h2>
+        <p class="section-subtitle reveal">
+            Tudo que você precisa para gerenciar conteúdo WordPress sem sair do código.
+        </p>
+        <div class="features-grid">
+            <div class="feature-card reveal reveal-delay-1">
+                <div class="feature-icon blue">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 18l6-6-6-6"/><path d="M8 6l-6 6 6 6"/></svg>
+                </div>
+                <h3>Shortcode Surgery</h3>
+                <p>Parser próprio que entende a sintaxe de shortcodes do WordPress. Encontra, substitui e insere blocos sem tocar no conteúdo ao redor. O agente opera por intenção, não por estrutura.</p>
+            </div>
+            <div class="feature-card reveal reveal-delay-2">
+                <div class="feature-icon purple">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#a855f7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
+                </div>
+                <h3>Elementor Nativo</h3>
+                <p>Lê e escreve direto no <code>_elementor_data</code>. Manipula widgets do Elementor sem precisar abrir o editor visual. Nenhum outro MCP faz isso.</p>
+            </div>
+            <div class="feature-card reveal reveal-delay-3">
+                <div class="feature-icon green">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg>
+                </div>
+                <h3>Cache Inteligente</h3>
+                <p>Limpa automaticamente Elementor CSS, WP object cache, W3TC, LiteSpeed, WP Super Cache e WP Fastest Cache após cada edição.</p>
+            </div>
+            <div class="feature-card reveal reveal-delay-4">
+                <div class="feature-icon orange">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f97316" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+                </div>
+                <h3>Zero Config</h3>
+                <p>3 variáveis de ambiente, um Application Password do WordPress, e está pronto. Funciona com qualquer tema e qualquer set de plugins.</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<div class="glow-divider"></div>
+
+<!-- Workflow: Before vs After -->
+<section class="workflow">
+    <div class="container">
+        <div style="text-align:center">
+            <p class="section-label reveal">Workflow</p>
+            <h2 class="section-title reveal">De 12 cliques para 1 frase</h2>
+            <p class="section-subtitle reveal" style="margin-left:auto;margin-right:auto">
+                Compare o fluxo tradicional com o fluxo agêntico.
+            </p>
+        </div>
+        <div class="workflow-visual">
+            <div class="workflow-side before reveal">
+                <h3>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--orange)" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/></svg>
+                    Fluxo Tradicional
+                </h3>
+                <ul>
+                    <li><span class="icon" style="color:var(--orange)">1.</span> Abrir wp-admin</li>
+                    <li><span class="icon" style="color:var(--orange)">2.</span> Navegar até Páginas</li>
+                    <li><span class="icon" style="color:var(--orange)">3.</span> Encontrar a página</li>
+                    <li><span class="icon" style="color:var(--orange)">4.</span> Editar com Elementor</li>
+                    <li><span class="icon" style="color:var(--orange)">5.</span> Encontrar o widget</li>
+                    <li><span class="icon" style="color:var(--orange)">6.</span> Editar o campo</li>
+                    <li><span class="icon" style="color:var(--orange)">7.</span> Salvar e publicar</li>
+                    <li><span class="icon" style="color:var(--orange)">8.</span> Limpar o cache</li>
+                </ul>
+            </div>
+            <div class="workflow-arrow reveal">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5l7 7-7 7"/></svg>
+            </div>
+            <div class="workflow-side after reveal reveal-delay-1">
+                <h3>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9 12l2 2 4-4"/></svg>
+                    Fluxo com MCP
+                </h3>
+                <ul>
+                    <li><span class="icon" style="color:var(--green)">1.</span> "Troque o título do hero para <em>O palco é seu</em>"</li>
+                    <li><span class="icon" style="color:var(--green)">&#10003;</span> Shortcode encontrado, atualizado, cache limpo.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</section>
+
+<div class="glow-divider"></div>
+
+<!-- Comparison -->
+<section id="diferencial">
+    <div class="container">
+        <p class="section-label reveal">Diferencial</p>
+        <h2 class="section-title reveal">O que muda em relação a outros MCPs</h2>
+        <p class="section-subtitle reveal">
+            Existem 15+ servidores MCP para WordPress. A maioria faz CRUD genérico.
+        </p>
+        <div class="comparison-grid">
+            <div class="comparison-card reveal">
+                <h3>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2"><circle cx="12" cy="12" r="10"/></svg>
+                    MCPs genéricos
+                </h3>
+                <ul>
+                    <li><span class="icon">&#8226;</span> Criar, listar e editar posts/páginas inteiras</li>
+                    <li><span class="icon">&#8226;</span> CRUD de categorias, tags e taxonomias</li>
+                    <li><span class="icon">&#8226;</span> Gerenciar usuários e comentários</li>
+                    <li><span class="icon">&#8226;</span> Substituição de conteúdo por página inteira</li>
+                    <li><span class="icon">&#8226;</span> Sem noção de page builders ou shortcodes</li>
+                </ul>
+            </div>
+            <div class="comparison-card highlight reveal reveal-delay-1">
+                <h3>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                    mcp-wordpress
+                </h3>
+                <ul>
+                    <li><span class="icon">&#10003;</span> Editar um shortcode específico sem tocar no resto</li>
+                    <li><span class="icon">&#10003;</span> Inserir seções antes ou depois de qualquer shortcode</li>
+                    <li><span class="icon">&#10003;</span> Ler e escrever widgets do Elementor diretamente</li>
+                    <li><span class="icon">&#10003;</span> Flush de cache automático (6 plugins suportados)</li>
+                    <li><span class="icon">&#10003;</span> Feito para agentes de IA que operam por intenção</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</section>
+
+<div class="glow-divider"></div>
+
+<!-- How it works -->
+<section id="how-it-works">
+    <div class="container">
+        <div style="text-align:center">
+            <p class="section-label reveal">Setup</p>
+            <h2 class="section-title reveal">Funcionando em 5 minutos</h2>
+            <p class="section-subtitle reveal" style="margin-left:auto;margin-right:auto">
+                Três passos. Sem dependências pesadas, sem painel de configuração.
+            </p>
+        </div>
+        <div class="steps">
+            <div class="step reveal reveal-delay-1">
+                <div class="step-number">1</div>
+                <h3>Application Password</h3>
+                <p>No painel do WordPress, vá em Usuários &gt; Perfil &gt; Application Passwords e gere uma senha dedicada.</p>
+            </div>
+            <div class="step reveal reveal-delay-2">
+                <div class="step-number">2</div>
+                <h3>Configure o .mcp.json</h3>
+                <p>Adicione o arquivo na raiz do seu projeto com as credenciais.</p>
+                <code>npx @leonardobora/mcp-wordpress</code>
+            </div>
+            <div class="step reveal reveal-delay-3">
+                <div class="step-number">3</div>
+                <h3>Converse com o site</h3>
+                <p>Abra o Claude Code e comece a gerenciar conteúdo em linguagem natural.</p>
+                <code>"Insira depoimentos depois do hero"</code>
+            </div>
+        </div>
+    </div>
+</section>
+
+<div class="glow-divider"></div>
+
+<!-- Audiences -->
+<section id="para-quem">
+    <div class="container">
+        <div style="text-align:center">
+            <p class="section-label reveal">Para quem</p>
+            <h2 class="section-title reveal">Dois caminhos, uma ferramenta</h2>
+        </div>
+        <div class="audiences-grid" style="margin-top:48px">
+            <div class="audience-card reveal">
+                <span class="tag dev">Desenvolvedores</span>
+                <h3>Acelere seu workflow</h3>
+                <p>Se você trabalha com sites WordPress e Elementor, esse MCP transforma o Claude Code no seu assistente de conteúdo. Edite páginas, ajuste shortcodes e limpe cache sem sair do terminal.</p>
+                <ul>
+                    <li><span class="check">&#10003;</span> Open-source, MIT license</li>
+                    <li><span class="check">&#10003;</span> Setup em 5 minutos</li>
+                    <li><span class="check">&#10003;</span> Funciona com qualquer tema</li>
+                    <li><span class="check">&#10003;</span> Roadmap ativo, contribuições bem-vindas</li>
+                </ul>
+                <a href="https://github.com/leonardobora/mcp-wordpress" target="_blank" class="btn btn-secondary">Ver repositório</a>
+            </div>
+            <div class="audience-card reveal reveal-delay-1">
+                <span class="tag business">Donos de sites</span>
+                <h3>Modernize sem reconstruir</h3>
+                <p>Seu site WordPress está desatualizado? Com essa ferramenta, consigo atualizar layouts, textos e seções inteiras de forma rápida e precisa, sem quebrar o que já funciona.</p>
+                <ul>
+                    <li><span class="check">&#10003;</span> Edições cirúrgicas, sem downtime</li>
+                    <li><span class="check">&#10003;</span> Mantém a estrutura que já existe</li>
+                    <li><span class="check">&#10003;</span> Resultado profissional, entrega rápida</li>
+                    <li><span class="check">&#10003;</span> Orçamento sob medida</li>
+                </ul>
+                <a href="#contato" class="btn btn-primary">Solicitar orçamento</a>
+            </div>
+        </div>
+    </div>
+</section>
+
+<div class="glow-divider"></div>
+
+<!-- Roadmap -->
+<section id="roadmap">
+    <div class="container">
+        <p class="section-label reveal">Roadmap</p>
+        <h2 class="section-title reveal">Evoluindo com a comunidade</h2>
+        <p class="section-subtitle reveal">
+            O v1.0 é só o começo. As próximas versões já estão em desenvolvimento.
+        </p>
+        <div class="roadmap-items">
+            <div class="roadmap-item reveal">
+                <span class="status done"></span>
+                <span>Shortcode surgery (find, replace, insert)</span>
+                <span class="label v1">v1.0</span>
+            </div>
+            <div class="roadmap-item reveal reveal-delay-1">
+                <span class="status done"></span>
+                <span>Elementor _elementor_data read/write</span>
+                <span class="label v1">v1.0</span>
+            </div>
+            <div class="roadmap-item reveal">
+                <span class="status done"></span>
+                <span>Cache flush (6 plugins)</span>
+                <span class="label v1">v1.0</span>
+            </div>
+            <div class="roadmap-item reveal reveal-delay-1">
+                <span class="status done"></span>
+                <span>Media library management</span>
+                <span class="label v1">v1.0</span>
+            </div>
+            <div class="roadmap-item reveal reveal-delay-2">
+                <span class="status next"></span>
+                <span>Taxonomias (categorias, tags)</span>
+                <span class="label v11">v1.1</span>
+            </div>
+            <div class="roadmap-item reveal reveal-delay-3">
+                <span class="status next"></span>
+                <span>Custom post types</span>
+                <span class="label v11">v1.1</span>
+            </div>
+            <div class="roadmap-item reveal reveal-delay-2">
+                <span class="status next"></span>
+                <span>Busca avançada e filtros</span>
+                <span class="label v11">v1.1</span>
+            </div>
+            <div class="roadmap-item reveal reveal-delay-3">
+                <span class="status planned"></span>
+                <span>Draft/publish workflow</span>
+                <span class="label v12">v1.2</span>
+            </div>
+        </div>
+    </div>
+</section>
+
+<div class="glow-divider"></div>
+
+<!-- Contact -->
+<section id="contato">
+    <div class="container">
+        <div class="contact-wrapper">
+            <p class="section-label reveal">Contato</p>
+            <h2 class="section-title reveal">Vamos conversar sobre seu projeto</h2>
+            <p class="section-subtitle reveal">
+                Quer modernizar seu site WordPress ou saber mais sobre como essa ferramenta pode ajudar? Preencha o formulário.
+            </p>
+
+            <div class="form-success" id="formSuccess">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9 12l2 2 4-4"/></svg>
+                <h3>Mensagem enviada!</h3>
+                <p>Respondo em até 24 horas.</p>
+            </div>
+
+            <form class="contact-form reveal" id="contactForm" action="https://formspree.io/f/mreoobzd" method="POST">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="name">Nome</label>
+                        <input type="text" id="name" name="name" placeholder="Seu nome" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="email">Email</label>
+                        <input type="email" id="email" name="email" placeholder="seu@email.com" required>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="interest">Interesse</label>
+                    <select id="interest" name="interest" required>
+                        <option value="" disabled selected>Selecione</option>
+                        <option value="modernizar-site">Quero modernizar meu site WordPress</option>
+                        <option value="usar-ferramenta">Quero usar a ferramenta como dev</option>
+                        <option value="parceria">Interesse em parceria</option>
+                        <option value="outro">Outro</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="site">URL do site (opcional)</label>
+                    <input type="url" id="site" name="site" placeholder="https://seusite.com.br">
+                </div>
+                <div class="form-group">
+                    <label for="message">Mensagem</label>
+                    <textarea id="message" name="message" placeholder="Conte um pouco sobre o que precisa..." required></textarea>
+                </div>
+                <div class="form-submit">
+                    <button type="submit" class="btn btn-primary" id="submitBtn">
+                        <span id="submitText">Enviar mensagem</span>
+                        <svg id="submitSpinner" style="display:none" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="1s" repeatCount="indefinite"/></path></svg>
+                    </button>
+                </div>
+                <p class="form-note">Respondo em até 24 horas. Seus dados não são compartilhados.</p>
+            </form>
+        </div>
+    </div>
+</section>
+
+<!-- Footer -->
+<footer>
+    <div class="container">
+        <div class="footer-links">
+            <a href="https://github.com/leonardobora/mcp-wordpress" target="_blank">GitHub</a>
+            <a href="https://www.npmjs.com/package/@leonardobora/mcp-wordpress" target="_blank">npm</a>
+            <a href="https://www.linkedin.com/in/leonardobora/" target="_blank">LinkedIn</a>
+        </div>
+        <p>&copy; 2026 Leonardo Bora. MIT License.</p>
+    </div>
+</footer>
+
+<script>
+// ─── Scroll reveal ───
+const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+        if (entry.isIntersecting) {
+            entry.target.classList.add('visible');
+        }
+    });
+}, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
+
+document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+
+// ─── Nav scroll effect ───
+const navbar = document.getElementById('navbar');
+window.addEventListener('scroll', () => {
+    navbar.classList.toggle('scrolled', window.scrollY > 50);
+});
+
+// ─── Mouse glow ───
+const glow = document.getElementById('mouseGlow');
+document.addEventListener('mousemove', (e) => {
+    glow.style.left = e.clientX + 'px';
+    glow.style.top = e.clientY + 'px';
+});
+
+// ─── Copy install command ───
+function copyInstall() {
+    navigator.clipboard.writeText('npx @leonardobora/mcp-wordpress');
+    const hint = document.getElementById('installHint');
+    hint.classList.add('copied');
+    const span = hint.querySelector('span');
+    const original = span.textContent;
+    span.textContent = 'Copiado!';
+    setTimeout(() => {
+        hint.classList.remove('copied');
+        span.textContent = original;
+    }, 2000);
+}
+
+// ─── Animated counters ───
+const counters = document.querySelectorAll('.stat-number');
+const counterObserver = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+        if (entry.isIntersecting) {
+            const el = entry.target;
+            const target = parseInt(el.dataset.target);
+            let current = 0;
+            const increment = Math.max(1, Math.floor(target / 30));
+            const timer = setInterval(() => {
+                current += increment;
+                if (current >= target) {
+                    current = target;
+                    clearInterval(timer);
+                }
+                el.textContent = current;
+            }, 40);
+            counterObserver.unobserve(el);
+        }
+    });
+}, { threshold: 0.5 });
+
+counters.forEach(c => counterObserver.observe(c));
+
+// ─── Terminal typing animation ───
+const terminalLines = [
+    { type: 'input', html: '<span class="t-prompt">$</span> <span class="t-cmd">npx @leonardobora/mcp-wordpress</span>' },
+    { type: 'output', html: '<span class="t-out">MCP server connected to</span> <span class="t-accent">meusite.com.br</span>' },
+    { type: 'blank' },
+    { type: 'input', html: '<span class="t-accent">&gt;</span> <span class="t-out">Mostre os shortcodes da página Home</span>' },
+    { type: 'output', html: '<span class="t-out">Found 6 shortcodes:</span> <span class="t-tag">[hero]</span> <span class="t-tag">[feature_cards]</span> <span class="t-tag">[cta_ingressos]</span> <span class="t-tag">[about_block]</span> <span class="t-tag">[testimonials]</span> <span class="t-tag">[split_cta]</span>' },
+    { type: 'blank' },
+    { type: 'input', html: '<span class="t-accent">&gt;</span> <span class="t-out">Troque o título do hero para "O palco é seu"</span>' },
+    { type: 'output', html: '<span class="t-success">&#10003; Shortcode [hero] updated. Cache flushed.</span>' },
+];
+
+const terminalBody = document.getElementById('terminalBody');
+let lineIndex = 0;
+
+function addTerminalLine() {
+    if (lineIndex >= terminalLines.length) {
+        // Add blinking cursor at end
+        const cursorEl = document.createElement('span');
+        cursorEl.className = 'cursor';
+        terminalBody.lastChild.appendChild(cursorEl);
+        return;
+    }
+
+    const line = terminalLines[lineIndex];
+    const div = document.createElement('div');
+    div.className = 'terminal-line';
+
+    if (line.type === 'blank') {
+        div.innerHTML = '&nbsp;';
+    } else {
+        div.innerHTML = line.html;
+    }
+
+    terminalBody.appendChild(div);
+
+    setTimeout(() => div.classList.add('visible'), 50);
+
+    lineIndex++;
+    const delay = line.type === 'input' ? 800 : line.type === 'blank' ? 300 : 500;
+    setTimeout(addTerminalLine, delay);
+}
+
+// Start terminal animation when visible
+const terminalEl = document.querySelector('.terminal');
+const terminalObserver = new IntersectionObserver((entries) => {
+    if (entries[0].isIntersecting) {
+        setTimeout(addTerminalLine, 600);
+        terminalObserver.unobserve(terminalEl);
+    }
+}, { threshold: 0.3 });
+
+terminalObserver.observe(terminalEl);
+
+// ─── Form submit with AJAX ───
+const form = document.getElementById('contactForm');
+const submitBtn = document.getElementById('submitBtn');
+const submitText = document.getElementById('submitText');
+const submitSpinner = document.getElementById('submitSpinner');
+const formSuccess = document.getElementById('formSuccess');
+
+form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+
+    submitBtn.disabled = true;
+    submitText.textContent = 'Enviando...';
+    submitSpinner.style.display = 'inline';
+
+    try {
+        const response = await fetch('https://formspree.io/f/mreoobzd', {
+            method: 'POST',
+            body: new FormData(form),
+            headers: { 'Accept': 'application/json' }
+        });
+
+        if (response.ok) {
+            form.style.display = 'none';
+            formSuccess.classList.add('visible');
+        } else {
+            throw new Error('Form submission failed');
+        }
+    } catch (err) {
+        submitBtn.disabled = false;
+        submitText.textContent = 'Erro ao enviar. Tente novamente.';
+        submitSpinner.style.display = 'none';
+        setTimeout(() => { submitText.textContent = 'Enviar mensagem'; }, 3000);
+    }
+});
+</script>
+
+</body>
+</html>
