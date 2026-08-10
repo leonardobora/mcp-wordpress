@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node src/server.js",
-    "test": "node --test test/wp/client.test.js test/wp/errors.test.js test/wp/pagination.test.js test/tools/shared.test.js test/tools/registry.test.js test/tools/content.test.js test/format/markdown.test.js",
+    "test": "node --test test/wp/client.test.js test/wp/errors.test.js test/wp/pagination.test.js test/wp/resources/posts.test.js test/tools/shared.test.js test/tools/registry.test.js test/tools/content.test.js test/tools/content-crud.test.js test/tools/content-terms.test.js test/format/markdown.test.js",
     "test:smoke": "node test-mcp.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."

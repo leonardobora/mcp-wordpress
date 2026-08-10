@@ -4,6 +4,28 @@ import { DryRun, PositiveId, defineTools, ok } from "./_shared.js";
 
 export const tools = defineTools([
   {
+    name: "wp_whoami",
+    description:
+      "Show the authenticated WordPress user and granted capabilities. Useful for diagnosing 403 errors.",
+    capability: "authenticated WordPress user",
+    schema: {},
+    handler: async (/** @type {any} */ { wp }) => {
+      const user = await wp.request("/users/me?context=edit");
+      const capabilities = Object.entries(user.capabilities || {})
+        .filter(([, granted]) => granted === true)
+        .map(([name]) => name)
+        .sort();
+      return ok([
+        `User: ${user.name} (@${user.slug})`,
+        `ID: ${user.id}`,
+        `Roles: ${(user.roles || []).join(", ") || "(none)"}`,
+        "",
+        `Capabilities (${capabilities.length}):`,
+        capabilities.join(", ") || "(none reported)",
+      ].join("\n"));
+    },
+  },
+  {
     name: "wp_flush_cache",
     description:
       "Flush WordPress, Elementor, and page caches. Requires the optional cache helper mu-plugin.",

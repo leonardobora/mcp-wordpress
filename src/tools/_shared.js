@@ -29,10 +29,19 @@ export const DryRun = {
 export const Guard = {
   if_unmodified_since: z
     .string()
-    .datetime()
+    .min(1)
     .optional()
     .describe("Fail if modified_gmt changed since this timestamp"),
 };
+
+/** @param {Record<string, any>} source @param {string[]} fields */
+export function pickDefined(source, fields) {
+  return Object.fromEntries(
+    fields
+      .filter((field) => source[field] !== undefined)
+      .map((field) => [field, source[field]]),
+  );
+}
 
 /** @param {any[]} definitions */
 export function defineTools(definitions) {
