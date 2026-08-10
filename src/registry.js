@@ -1,0 +1,33 @@
+// @ts-check
+
+import { tools as contentTools } from "./tools/content.js";
+import { tools as shortcodeTools } from "./tools/shortcodes.js";
+import { tools as siteTools } from "./tools/site.js";
+import { tools as elementorTools } from "./tools/elementor.js";
+import { wrap } from "./tools/_shared.js";
+
+export const tools = [
+  ...contentTools,
+  ...shortcodeTools,
+  ...elementorTools,
+  ...siteTools,
+];
+
+/** @param {any} server @param {{wp: any}} context */
+export function registerAll(server, context) {
+  const names = new Set();
+  for (const definition of tools) {
+    if (names.has(definition.name)) {
+      throw new Error(`Duplicate tool registration: ${definition.name}`);
+    }
+    names.add(definition.name);
+    server.registerTool(
+      definition.name,
+      {
+        description: definition.description,
+        inputSchema: definition.schema,
+      },
+      wrap(definition, context),
+    );
+  }
+}

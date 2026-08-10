@@ -1,3 +1,5 @@
+// @ts-check
+
 /**
  * Shortcode parsing and manipulation utilities.
  *
@@ -11,7 +13,7 @@
  * Returns an array of { tag, attrs, raw, index }.
  *
  * @param {string} content
- * @param {string} [filterTag] — optional: only return this tag
+ * @param {string} [filterTag] optional: only return this tag
  * @returns {Array<{ tag: string, attrs: Record<string, string>, raw: string, index: number }>}
  */
 export function parseShortcodes(content, filterTag) {
@@ -46,6 +48,7 @@ export function parseShortcodes(content, filterTag) {
  * @returns {Record<string, string>}
  */
 export function parseAttrs(attrString) {
+  /** @type {Record<string, string>} */
   const attrs = {};
   if (!attrString) return attrs;
 

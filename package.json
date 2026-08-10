@@ -9,10 +9,21 @@
   },
   "scripts": {
     "start": "node src/server.js",
-    "test": "node test-mcp.js"
+    "test": "node --test test/wp/client.test.js test/wp/errors.test.js test/wp/pagination.test.js test/tools/shared.test.js test/tools/registry.test.js test/tools/content.test.js test/format/markdown.test.js",
+    "test:smoke": "node test-mcp.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.12.1"
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "zod": "^3.25.67"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.32.0",
+    "@types/node": "^22.17.1",
+    "eslint": "^9.32.0",
+    "eslint-plugin-n": "^17.21.3",
+    "typescript": "^5.9.2"
   },
   "keywords": [
     "mcp",
