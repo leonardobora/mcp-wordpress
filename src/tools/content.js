@@ -191,10 +191,12 @@ export const tools = defineTools([
     description: "List media files in the WordPress media library with URLs.",
     schema: {
       search: z.string().optional().describe("Search term"),
+      media_type: z.enum(["image", "video", "text", "application", "audio"]).optional(),
+      mime_type: z.string().optional(),
       ...Paging,
     },
-    handler: async (/** @type {any} */ { wp }, /** @type {any} */ { search, per_page, page }) => {
-      const result = await wp.listMedia({ search, perPage: per_page, page });
+    handler: async (/** @type {any} */ { wp }, /** @type {any} */ { search, media_type, mime_type, per_page, page }) => {
+      const result = await wp.listMedia({ search, mediaType: media_type, mimeType: mime_type, perPage: per_page, page });
       const lines = result.items.map(
         (/** @type {any} */ item) =>
           `#${item.id}  ${stripHtml(item.title?.rendered ?? "")}\n  URL: ${item.source_url}\n  Alt: ${item.alt_text || "(none)"}`,

@@ -78,3 +78,20 @@ test("Elementor protected-meta methods fail loudly", async () => {
   await assert.rejects(client.getPageRaw(1), { code: "elementor_rest_unsupported" });
   await assert.rejects(client.updatePageMeta(1, {}), { code: "elementor_rest_unsupported" });
 });
+
+test("external media downloads never receive WordPress authorization", async () => {
+  /** @type {Headers | undefined} */
+  let receivedHeaders;
+  const client = new WPClient({
+    ...credentials,
+    fetchImpl: async (/** @type {any} */ _url, /** @type {any} */ options) => {
+      receivedHeaders = new Headers(options.headers);
+      return new Response(Buffer.from("image"), {
+        headers: { "Content-Type": "image/jpeg" },
+      });
+    },
+  });
+  const result = await client.fetchExternal("https://cdn.example.test/photo.jpg");
+  assert.equal(result.contentType, "image/jpeg");
+  assert.equal(receivedHeaders?.has("Authorization"), false);
+});

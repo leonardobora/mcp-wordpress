@@ -74,8 +74,13 @@ export function wrap(definition, context) {
         return ok(`Dry run — no changes made.\n\n${renderPlan(result)}`);
       }
 
+      /** @type {any[]} */
       const responses = [];
       for (const effect of result.effects) {
+        if (typeof effect.execute === "function") {
+          responses.push(await effect.execute(context, responses));
+          continue;
+        }
         responses.push(
           await context.wp.request(effect.endpoint, {
             method: effect.verb,

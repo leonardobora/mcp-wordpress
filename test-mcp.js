@@ -21,7 +21,7 @@ const client = new Client({ name: "test-client", version: "1.0.0" });
 try {
   await client.connect(transport);
   const result = await client.listTools();
-  assert.equal(result.tools.length, 31);
+  assert.equal(result.tools.length, 36);
   for (const tool of result.tools) {
     assert.ok(tool.name, "Every tool must have a name");
     assert.ok(tool.description, `${tool.name} must have a description`);

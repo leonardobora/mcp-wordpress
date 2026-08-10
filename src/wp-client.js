@@ -118,6 +118,39 @@ export class WPClient {
     };
   }
 
+  /**
+   * Fetch an external upload source without forwarding WordPress credentials.
+   * @param {string} url
+   * @returns {Promise<{bytes: Buffer, contentType: string | null}>}
+   */
+  async fetchExternal(url) {
+    let response;
+    try {
+      response = await this.fetchImpl(url, {
+        signal: AbortSignal.timeout(this.uploadTimeoutMs),
+      });
+    } catch (error) {
+      throw new WpApiError("External media download failed.", {
+        status: isAbortError(error) ? -1 : 0,
+        code: isAbortError(error) ? "timeout" : "network_error",
+        endpoint: "GET external-media-source",
+        cause: error,
+      });
+    }
+    if (!response.ok) {
+      throw new WpApiError(`External media source returned HTTP ${response.status}.`, {
+        status: response.status,
+        statusText: response.statusText,
+        code: "media_source_error",
+        endpoint: "GET external-media-source",
+      });
+    }
+    return {
+      bytes: Buffer.from(await response.arrayBuffer()),
+      contentType: response.headers.get("content-type"),
+    };
+  }
+
   /** @param {{perPage?: number, page?: number, search?: string, status?: string}} [q] */
   async listPages(q = {}) {
     const query = buildQuery({
@@ -175,11 +208,13 @@ export class WPClient {
     });
   }
 
-  /** @param {{perPage?: number, page?: number, search?: string}} [q] */
+  /** @param {{perPage?: number, page?: number, search?: string, mediaType?: string, mimeType?: string}} [q] */
   async listMedia(q = {}) {
     const query = buildQuery({
       _fields: "id,title,source_url,alt_text,media_details,modified_gmt",
       search: q.search,
+      media_type: q.mediaType,
+      mime_type: q.mimeType,
     });
     return this.requestPaged(`/media?${query}`, q);
   }

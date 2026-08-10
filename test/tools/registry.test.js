@@ -6,7 +6,7 @@ import { tools } from "../../src/registry.js";
 
 test("registry exposes compatibility and v1.1 CRUD tools exactly once", () => {
   const names = tools.map((tool) => tool.name);
-  assert.equal(names.length, 31);
+  assert.equal(names.length, 36);
   assert.equal(new Set(names).size, names.length);
   assert.deepEqual(names, [
     "wp_list_pages",
@@ -32,6 +32,11 @@ test("registry exposes compatibility and v1.1 CRUD tools exactly once", () => {
     "wp_ensure_tag",
     "wp_update_tag",
     "wp_delete_tag",
+    "wp_upload_media",
+    "wp_get_media",
+    "wp_update_media",
+    "wp_delete_media",
+    "wp_set_featured_image",
     "wp_list_shortcodes",
     "wp_replace_shortcode",
     "wp_insert_shortcode",
