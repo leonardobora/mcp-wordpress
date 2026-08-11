@@ -1,5 +1,7 @@
 // @ts-check
 
+import { renderBlocksDiff } from "../blocks/summarize.js";
+
 /** @param {any} plan */
 export function renderPlan(plan) {
   const effects = plan.effects.map((/** @type {any} */ effect, /** @type {number} */ index) => {
@@ -7,7 +9,10 @@ export function renderPlan(plan) {
     const diff = renderEffectDiff(effect);
     return diff ? `${heading}\n\n${diff}` : heading;
   });
-  return [plan.summary, ...effects].join("\n\n");
+  const normalization = plan.normalization
+    ? `### Normalization required\n\n${renderTextDiff(plan.normalization.before, plan.normalization.after)}`
+    : null;
+  return [plan.summary, normalization, ...effects].filter(Boolean).join("\n\n");
 }
 
 /** @param {any} effect */
@@ -17,6 +22,9 @@ export function renderEffectDiff(effect) {
   }
   if (effect.diffKind === "text") {
     return renderTextDiff(String(effect.before ?? ""), String(effect.after ?? ""));
+  }
+  if (effect.diffKind === "blocks") {
+    return renderBlocksDiff(effect.before ?? [], effect.after ?? []);
   }
   return "";
 }

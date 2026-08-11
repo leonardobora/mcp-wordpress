@@ -30,6 +30,7 @@ services:
       - "8080:80"
     volumes:
       - wordpress_data:/var/www/html
+      - ../../examples/mcp-wordpress-flush-cache.php:/var/www/html/wp-content/mu-plugins/mcp-wordpress-companion.php:ro
 
   cli:
     image: wordpress:cli-php8.3

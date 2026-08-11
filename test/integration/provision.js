@@ -23,6 +23,8 @@ wp(["rewrite", "structure", "/%postname%/", "--hard"]);
 wp(["rewrite", "flush", "--hard"]);
 ensureUser("mcpbot", "mcp@example.test", "editor");
 ensureUser("contributorbot", "contributor@example.test", "contributor");
+wp(["user", "add-cap", "mcpbot", "edit_theme_options"]);
+wp(["user", "add-cap", "mcpbot", "manage_options"]);
 
 const editorPassword = wp(["user", "application-password", "create", "mcpbot", "integration", "--porcelain"]);
 const contributorPassword = wp(["user", "application-password", "create", "contributorbot", "integration", "--porcelain"]);
@@ -43,7 +45,7 @@ console.log("WordPress integration environment is ready on http://localhost:8080
 /** @param {string[]} args @param {boolean} [allowFailure] */
 function wp(args, allowFailure = false) {
   try {
-    return run([...compose, "run", "--rm", "cli", "wp", ...args]).trim();
+    return run([...compose, "run", "--rm", "cli", "wp", ...args], allowFailure).trim();
   } catch (error) {
     if (allowFailure) return "";
     throw error;
@@ -69,7 +71,11 @@ async function waitForWordPress() {
   throw new Error("WordPress did not become ready within 120 seconds");
 }
 
-/** @param {string[]} args */
-function run(args) {
-  return execFileSync("docker", args, { cwd: directory, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+/** @param {string[]} args @param {boolean} [quietFailure] */
+function run(args, quietFailure = false) {
+  return execFileSync("docker", args, {
+    cwd: directory,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", quietFailure ? "pipe" : "inherit"],
+  });
 }

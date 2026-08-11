@@ -1,6 +1,7 @@
 // @ts-check
 
 import { DryRun, PositiveId, defineTools, ok } from "./_shared.js";
+import { WpApiError } from "../wp/errors.js";
 
 export const tools = defineTools([
   {
@@ -35,6 +36,15 @@ export const tools = defineTools([
       ...DryRun,
     },
     handler: async (/** @type {any} */ { wp }, /** @type {any} */ { page_id }) => {
+      const index = await wp.getSiteInfo();
+      if (!index?.routes?.[`/${wp.flushEndpoint}`]) {
+        throw new WpApiError("The configured cache helper route is not installed on this WordPress site.", {
+          status: 501,
+          code: "wp_mcp_cache_endpoint_unavailable",
+          endpoint: `POST /${wp.flushEndpoint}`,
+          suggestion: "Install the optional wp-mcp companion/MU-plugin, then confirm the route appears in /wp-json/.",
+        });
+      }
       return {
         summary: page_id ? `Flush caches for page #${page_id}` : "Flush site caches",
         effects: [{

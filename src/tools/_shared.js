@@ -4,6 +4,9 @@ import { z } from "zod";
 import { WpApiError } from "../wp/errors.js";
 import { renderPlan } from "../format/markdown.js";
 
+const destructivePreviews = new Set();
+const MAX_DESTRUCTIVE_PREVIEWS = 100;
+
 export const PostStatus = z.enum([
   "publish",
   "future",
@@ -60,7 +63,7 @@ export function fail(text) {
 
 /**
  * Apply consistent error handling to every registered tool.
- * @param {{capability?: string, handler: (context: any, args: any) => Promise<any> | any}} definition
+ * @param {{name?: string, capability?: string, handler: (context: any, args: any) => Promise<any> | any}} definition
  * @param {any} context
  */
 export function wrap(definition, context) {
@@ -70,8 +73,17 @@ export function wrap(definition, context) {
       if (!isEffectPlan(result)) return result;
 
       const dryRun = args.dry_run === true || process.env.WP_MCP_DRY_RUN === "1";
+      const destructiveKey = destructivePlanKey(definition, result);
       if (dryRun) {
-        return ok(`Dry run — no changes made.\n\n${renderPlan(result)}`);
+        if (destructiveKey && process.env.WP_MCP_CONFIRM_DESTRUCTIVE === "1") {
+          rememberDestructivePreview(destructiveKey);
+        }
+        return ok(`Dry run — no changes made.\n\n${renderPlan(result)}${destructiveKey && process.env.WP_MCP_CONFIRM_DESTRUCTIVE === "1" ? "\n\nDestructive confirmation recorded for this exact plan." : ""}`);
+      }
+      if (destructiveKey && process.env.WP_MCP_CONFIRM_DESTRUCTIVE === "1") {
+        if (!destructivePreviews.delete(destructiveKey)) {
+          return fail("Destructive confirmation required\n  Run this exact call with dry_run:true first, inspect the preview, then repeat it without dry_run.");
+        }
       }
 
       /** @type {any[]} */
@@ -97,10 +109,38 @@ export function wrap(definition, context) {
       if (error instanceof WpApiError) {
         return fail(renderWpApiError(error, definition.capability));
       }
+      if (error && typeof error === "object" && "code" in error && /^(BLOCK_|AD_|SHORTCODE_)/.test(String(error.code))) {
+        const details = "data" in error && error.data
+          ? `\n  Details  ${JSON.stringify(error.data)}`
+          : "";
+        return fail(`Content structure error\n  Code     ${error.code}\n  Message  ${"message" in error ? error.message : String(error)}${details}`);
+      }
       const message = error instanceof Error ? error.message : String(error);
       return fail(`Unexpected tool error\n  Message  ${message}`);
     }
   };
+}
+
+/** @param {any} definition @param {any} plan */
+function destructivePlanKey(definition, plan) {
+  const destructive = plan.effects.some((/** @type {any} */ effect) =>
+    effect.verb === "DELETE" && /(?:\?|&)force=true(?:&|$)/.test(effect.endpoint));
+  if (!destructive) return null;
+  return JSON.stringify({
+    tool: definition.name,
+    effects: plan.effects.map((/** @type {any} */ effect) => ({
+      verb: effect.verb, endpoint: effect.endpoint, root: effect.root, body: effect.body,
+      before: effect.before, after: effect.after,
+    })),
+  });
+}
+
+/** @param {string} key */
+function rememberDestructivePreview(key) {
+  if (destructivePreviews.size >= MAX_DESTRUCTIVE_PREVIEWS) {
+    destructivePreviews.delete(destructivePreviews.values().next().value);
+  }
+  destructivePreviews.add(key);
 }
 
 /** @param {any} value */

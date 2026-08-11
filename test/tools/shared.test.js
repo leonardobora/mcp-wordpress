@@ -134,3 +134,45 @@ test("WP_MCP_DRY_RUN forces preview mode", async () => {
     else process.env.WP_MCP_DRY_RUN = previous;
   }
 });
+
+test("WP_MCP_CONFIRM_DESTRUCTIVE requires and consumes an exact dry-run preview", async () => {
+  const previous = process.env.WP_MCP_CONFIRM_DESTRUCTIVE;
+  process.env.WP_MCP_CONFIRM_DESTRUCTIVE = "1";
+  let writes = 0;
+  try {
+    const handler = wrap(
+      {
+        name: "wp_delete_post",
+        handler: async () => ({
+          summary: "Permanently delete post #9",
+          effects: [{
+            verb: "DELETE",
+            endpoint: "/posts/9?force=true",
+            before: { id: 9, status: "trash" },
+            after: { state: "deleted" },
+          }],
+        }),
+      },
+      { wp: { request: async () => { writes += 1; return { deleted: true }; } } },
+    );
+
+    const blocked = await handler({ dry_run: false });
+    assert.equal(blocked.isError, true);
+    assert.equal(writes, 0);
+
+    const preview = await handler({ dry_run: true });
+    assert.match(preview.content[0].text, /confirmation recorded/i);
+    assert.equal(writes, 0);
+
+    const applied = await handler({ dry_run: false });
+    assert.match(applied.content[0].text, /Applied 1 effect/);
+    assert.equal(writes, 1);
+
+    const consumed = await handler({ dry_run: false });
+    assert.equal(consumed.isError, true);
+    assert.equal(writes, 1);
+  } finally {
+    if (previous === undefined) delete process.env.WP_MCP_CONFIRM_DESTRUCTIVE;
+    else process.env.WP_MCP_CONFIRM_DESTRUCTIVE = previous;
+  }
+});

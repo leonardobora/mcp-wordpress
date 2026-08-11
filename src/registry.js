@@ -7,6 +7,13 @@ import { tools as mediaTools } from "./tools/content-media.js";
 import { tools as shortcodeTools } from "./tools/shortcodes.js";
 import { tools as siteTools } from "./tools/site.js";
 import { tools as elementorTools } from "./tools/elementor.js";
+import { tools as blockTools } from "./tools/blocks.js";
+import { tools as revisionTools } from "./tools/revisions.js";
+import { tools as widgetTools } from "./tools/widgets.js";
+import { tools as contentBlockTools } from "./tools/content-blocks.js";
+import { tools as menuTools } from "./tools/menus.js";
+import { tools as settingsTools } from "./tools/settings.js";
+import { tools as patternTools } from "./tools/patterns.js";
 import { wrap } from "./tools/_shared.js";
 
 export const tools = [
@@ -16,6 +23,13 @@ export const tools = [
   ...mediaTools,
   ...shortcodeTools,
   ...elementorTools,
+  ...blockTools,
+  ...revisionTools,
+  ...widgetTools,
+  ...contentBlockTools,
+  ...menuTools,
+  ...settingsTools,
+  ...patternTools,
   ...siteTools,
 ];
 

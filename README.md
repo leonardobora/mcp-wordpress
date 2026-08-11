@@ -6,9 +6,9 @@ Works with any WordPress site, any theme, any set of plugins.
 
 ## Features
 
-- **14 tools** covering the full content lifecycle: list, read, edit, shortcode surgery, Elementor support, media, cache
+- **80 tools** covering content CRUD, Gutenberg blocks, direct-sale ads, classic menus/widgets, settings, Blocksy page layout, patterns, revisions, taxonomies, media, shortcode surgery, site diagnostics, and cache
 - **Shortcode parser** — reads, replaces, and inserts shortcodes without touching surrounding content
-- **Elementor-aware** — reads/writes `_elementor_data` directly when pages use Elementor widgets
+- **Gutenberg-native** — addresses blocks by path, hash, anchor, metadata name, or explicit query and prevents ambiguous edits
 - **Cache flush** — clears Elementor CSS, WP object cache, and popular cache plugins (W3TC, LiteSpeed, WP Super Cache, WP Fastest Cache)
 - **Zero config** — just three env vars and you're connected
 
@@ -17,9 +17,9 @@ Works with any WordPress site, any theme, any set of plugins.
 ### 1. Install
 
 ```bash
-npx @leonardobora/mcp-wordpress
+npx @andreescocard/mcp-wordpress
 # or clone and run locally:
-git clone https://github.com/leonardobora/mcp-wordpress.git
+git clone https://github.com/andreescocard/mcp-wordpress.git
 cd mcp-wordpress && npm install
 ```
 
@@ -40,7 +40,7 @@ Add a `.mcp.json` to the root of your project:
   "mcpServers": {
     "wordpress": {
       "command": "npx",
-      "args": ["-y", "@leonardobora/mcp-wordpress"],
+      "args": ["-y", "@andreescocard/mcp-wordpress"],
       "env": {
         "WP_SITE_URL": "https://your-site.com",
         "WP_USERNAME": "your-username",
@@ -91,6 +91,17 @@ If your site already has a custom cache flush endpoint, set the `WP_FLUSH_ENDPOI
 | `wp_list_categories`, `wp_create_category`, `wp_ensure_category`, `wp_update_category`, `wp_delete_category` | Category management |
 | `wp_list_tags`, `wp_create_tag`, `wp_ensure_tag`, `wp_update_tag`, `wp_delete_tag` | Tag management |
 | `wp_list_media`, `wp_get_media`, `wp_upload_media`, `wp_update_media`, `wp_delete_media`, `wp_set_featured_image` | Media library and featured-image operations |
+| `wp_blocks_list`, `wp_blocks_get`, `wp_blocks_find` | Gutenberg outlines and safe block addressing |
+| `wp_blocks_insert`, `wp_blocks_replace`, `wp_blocks_update`, `wp_blocks_delete`, `wp_blocks_move` | Gutenberg mutations with structural diffs, hash guards, and normalization checks |
+| `wp_list_sidebars`, `wp_list_widgets`, `wp_get_widget`, `wp_create_widget`, `wp_update_widget`, `wp_delete_widget`, `wp_move_widget` | Classic widget management, exact ordering, and structured ad creatives |
+| `wp_list_content_blocks`, `wp_get_content_block`, `wp_update_content_block` | Existing Blocksy Content Block slots; creation is intentionally unavailable to prevent orphan blocks |
+| `wp_list_revisions`, `wp_get_revision`, `wp_diff_revision`, `wp_restore_revision` | Revision history and restore with an honest core REST fallback |
+| `wp_list_menus`, `wp_get_menu`, `wp_create_menu`, `wp_update_menu`, `wp_delete_menu`, `wp_list_menu_locations`, `wp_assign_menu_location` | Classic menus and theme-location assignment |
+| `wp_list_menu_items`, `wp_get_menu_item`, `wp_create_menu_item`, `wp_update_menu_item`, `wp_delete_menu_item` | Classic menu item CRUD and ordering |
+| `wp_get_settings`, `wp_update_settings` | Site settings and guarded static-front-page switching (`manage_options`) |
+| `wp_set_blocksy_page_layout` | Optional-companion control for a page-specific right, left, or absent Blocksy sidebar |
+| `wp_list_synced_patterns`, `wp_get_synced_pattern`, `wp_create_synced_pattern`, `wp_update_synced_pattern`, `wp_delete_synced_pattern` | Synced pattern CRUD |
+| `wp_list_block_patterns`, `wp_get_block_pattern` | Read-only core/theme/plugin registered patterns |
 | `wp_list_shortcodes` | Parse and list all shortcodes in a page |
 | `wp_update_page_content` | Replace entire page content |
 | `wp_update_post_content` | Replace entire post content |
@@ -119,9 +130,11 @@ The server connects to the [WordPress REST API](https://developer.wordpress.org/
 
 For shortcode operations, the server includes a custom parser (`shortcode-utils.js`) that understands WordPress shortcode syntax — `[tag attr="value"]` and `[tag]content[/tag]` — enabling surgical find-and-replace without touching surrounding content.
 
+The news-portal recipe in `src/portal/home.js` generates canonical Gutenberg sections for breaking news, category grids, latest posts, popularity, and up to three sponsors, plus an ordered sidebar recipe. Its Docker integration test applies the recipe through the registered MCP tools and verifies the resulting public HTML. Popularity is explicit: comments mode is labelled “Em alta por comentários”; “Mais vistas” requires a real view-provider shortcode.
+
 Elementor `_elementor_data` is protected post meta and cannot be safely read or written through the core posts REST controller. The compatibility tools therefore fail explicitly instead of reporting false success.
 
-All supported mutations accept `dry_run:true`. Set `WP_MCP_DRY_RUN=1` to force previews globally.
+All supported mutations accept `dry_run:true`. Set `WP_MCP_DRY_RUN=1` to force previews globally. Set `WP_MCP_CONFIRM_DESTRUCTIVE=1` to require a matching dry-run immediately before any permanent (`force:true`) deletion.
 
 ## Security
 
@@ -129,7 +142,7 @@ All supported mutations accept `dry_run:true`. Set `WP_MCP_DRY_RUN=1` to force p
 - Application Passwords can be revoked at any time from WordPress admin
 - The server uses Basic Auth over HTTPS — ensure your site has SSL
 - Consider creating a dedicated WordPress user with **Editor** role (not Administrator) for tighter permissions
-- The cache flush endpoint requires `edit_pages` capability
+- A page-scoped cache flush requires `edit_post` for that page; an explicit site-wide flush requires `edit_pages`
 
 ## Environment Variables
 

@@ -2,10 +2,11 @@
 
 import { z } from "zod";
 import {
-  insertNearShortcode,
+  insertNearShortcodeAt,
   parseShortcodes,
-  replaceShortcode,
+  replaceShortcodeAt,
 } from "../shortcode-utils.js";
+import { resolveShortcode } from "../shortcodes/address.js";
 import { DryRun, PositiveId, defineTools, ok } from "./_shared.js";
 import { title } from "./_format.js";
 
@@ -39,7 +40,7 @@ export const tools = defineTools([
         const attrs = Object.entries(shortcode.attrs)
           .map(([key, value]) => `  ${key}="${value}"`)
           .join("\n");
-        return `### ${index + 1}. [${shortcode.tag}]\n${attrs || "  (no attributes)"}\n`;
+        return `### ${index + 1}. [${shortcode.tag}] @${shortcode.index}${shortcode.enclosing ? " enclosing" : shortcode.selfClosing ? " self-closing" : " standalone"}\n${attrs || "  (no attributes)"}\n`;
       });
       return ok(
         `# Shortcodes in "${title(page)}" (#${page.id})\n\nTotal: ${shortcodes.length}\n\n${lines.join("\n")}`,
@@ -56,12 +57,13 @@ export const tools = defineTools([
       tag: z.string().min(1).describe("Shortcode tag to find"),
       match_attr: z.string().optional().describe("Attribute used to disambiguate"),
       match_value: z.string().optional().describe("Required substring in the attribute"),
+      occurrence: z.number().int().min(0).optional().describe("Zero-based occurrence after tag/attribute filtering"),
       new_shortcode: z.string().describe("Full replacement shortcode string"),
       ...DryRun,
     },
     handler: async (
       /** @type {any} */ { wp },
-      /** @type {any} */ { page_id, tag, match_attr, match_value, new_shortcode },
+      /** @type {any} */ { page_id, tag, match_attr, match_value, occurrence, new_shortcode },
     ) => {
       const page = await wp.getPage(page_id);
       if (!page) return ok("Page not found.");
@@ -70,14 +72,8 @@ export const tools = defineTools([
       if (!shortcodes.length) {
         return ok(`No [${tag}] shortcode found in page #${page_id}.`);
       }
-      let target = shortcodes[0];
-      if (match_attr && match_value) {
-        target =
-          shortcodes.find((shortcode) =>
-            shortcode.attrs[match_attr]?.includes(match_value),
-          ) ?? shortcodes[0];
-      }
-      const newContent = replaceShortcode(raw, target.raw, new_shortcode);
+      const target = resolveShortcode(shortcodes, { match_attr, match_value, occurrence });
+      const newContent = replaceShortcodeAt(raw, target, new_shortcode);
       return {
         summary: `Replace [${tag}] in page #${page_id}`,
         effects: [{
@@ -103,6 +99,7 @@ export const tools = defineTools([
       anchor_tag: z.string().min(1).describe("Anchor shortcode tag"),
       anchor_match_attr: z.string().optional().describe("Attribute used to disambiguate"),
       anchor_match_value: z.string().optional().describe("Required attribute substring"),
+      occurrence: z.number().int().min(0).optional().describe("Zero-based occurrence after anchor filtering"),
       position: z.enum(["before", "after"]),
       new_content: z.string().describe("Shortcode or HTML to insert"),
       ...DryRun,
@@ -114,6 +111,7 @@ export const tools = defineTools([
         anchor_tag,
         anchor_match_attr,
         anchor_match_value,
+        occurrence,
         position,
         new_content,
       },
@@ -125,14 +123,12 @@ export const tools = defineTools([
       if (!shortcodes.length) {
         return ok(`No [${anchor_tag}] shortcode found in page #${page_id}.`);
       }
-      let anchor = shortcodes[0];
-      if (anchor_match_attr && anchor_match_value) {
-        anchor =
-          shortcodes.find((shortcode) =>
-            shortcode.attrs[anchor_match_attr]?.includes(anchor_match_value),
-          ) ?? shortcodes[0];
-      }
-      const newRaw = insertNearShortcode(raw, anchor.raw, new_content, position);
+      const anchor = resolveShortcode(shortcodes, {
+        match_attr: anchor_match_attr,
+        match_value: anchor_match_value,
+        occurrence,
+      });
+      const newRaw = insertNearShortcodeAt(raw, anchor, new_content, position);
       return {
         summary: `Insert content ${position} [${anchor_tag}] in page #${page_id}`,
         effects: [{
