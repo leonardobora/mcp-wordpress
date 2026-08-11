@@ -85,19 +85,19 @@ If your site already has a custom cache flush endpoint, set the `WP_FLUSH_ENDPOI
 
 | Tool | Description |
 |------|-------------|
-| `wp_site_info` | Get site name, URL, description |
-| `wp_list_pages` | List all pages (ID, title, slug, status) |
-| `wp_list_posts` | List all posts |
-| `wp_get_page` | Get full raw content of a page (by ID or slug) |
-| `wp_get_post` | Get full raw content of a post by ID |
+| `wp_site_info`, `wp_whoami` | Site information and authenticated-user capabilities |
+| `wp_list_pages`, `wp_get_page`, `wp_create_page`, `wp_update_page`, `wp_delete_page` | Page CRUD with pagination and concurrency guards |
+| `wp_list_posts`, `wp_get_post`, `wp_create_post`, `wp_update_post`, `wp_delete_post` | Post CRUD, taxonomy assignment, scheduling and featured media |
+| `wp_list_categories`, `wp_create_category`, `wp_ensure_category`, `wp_update_category`, `wp_delete_category` | Category management |
+| `wp_list_tags`, `wp_create_tag`, `wp_ensure_tag`, `wp_update_tag`, `wp_delete_tag` | Tag management |
+| `wp_list_media`, `wp_get_media`, `wp_upload_media`, `wp_update_media`, `wp_delete_media`, `wp_set_featured_image` | Media library and featured-image operations |
 | `wp_list_shortcodes` | Parse and list all shortcodes in a page |
 | `wp_update_page_content` | Replace entire page content |
 | `wp_update_post_content` | Replace entire post content |
 | `wp_replace_shortcode` | Find and replace a specific shortcode in a page |
 | `wp_insert_shortcode` | Insert content before/after a shortcode |
 | `wp_list_media` | List media library items with URLs |
-| `wp_elementor_get_shortcode_content` | Read shortcodes from Elementor widget data |
-| `wp_elementor_update_shortcode_content` | Update shortcodes inside Elementor widgets |
+| `wp_elementor_get_shortcode_content`, `wp_elementor_update_shortcode_content` | Reserved compatibility tools that currently fail explicitly; safe Elementor REST support is planned for v1.4 |
 | `wp_flush_cache` | Flush WordPress + Elementor + plugin caches |
 
 ## Usage Examples
@@ -119,7 +119,9 @@ The server connects to the [WordPress REST API](https://developer.wordpress.org/
 
 For shortcode operations, the server includes a custom parser (`shortcode-utils.js`) that understands WordPress shortcode syntax — `[tag attr="value"]` and `[tag]content[/tag]` — enabling surgical find-and-replace without touching surrounding content.
 
-For Elementor pages, the server reads `_elementor_data` post meta directly, walks the widget tree, and can extract or update shortcode widgets without going through the Elementor editor.
+Elementor `_elementor_data` is protected post meta and cannot be safely read or written through the core posts REST controller. The compatibility tools therefore fail explicitly instead of reporting false success.
+
+All supported mutations accept `dry_run:true`. Set `WP_MCP_DRY_RUN=1` to force previews globally.
 
 ## Security
 
@@ -140,13 +142,24 @@ For Elementor pages, the server reads `_elementor_data` post meta directly, walk
 
 ## Testing
 
-Set your env vars and run:
+Run unit, type, lint, and offline MCP smoke checks:
 
 ```bash
 npm test
+npm run typecheck
+npm run lint
+npm run test:smoke
 ```
 
-This connects to the MCP server, lists available tools, and runs basic smoke tests against your WordPress site.
+Run the isolated WordPress 6.8 + Blocksy integration suite with Docker:
+
+```bash
+npm run integration:up
+WP_MCP_IT=1 npm run test:integration
+npm run integration:down
+```
+
+The integration environment uses only project-scoped containers and named volumes. `integration:down` removes those test volumes.
 
 ## License
 

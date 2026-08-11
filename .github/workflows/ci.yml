@@ -31,3 +31,20 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+
+  integration:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run integration:up
+      - run: npm run test:integration
+        env:
+          WP_MCP_IT: "1"
+      - if: always()
+        run: npm run integration:down

@@ -11,6 +11,9 @@
     "start": "node src/server.js",
     "test": "node --test test/wp/client.test.js test/wp/errors.test.js test/wp/pagination.test.js test/wp/resources/posts.test.js test/wp/resources/media.test.js test/tools/shared.test.js test/tools/registry.test.js test/tools/content.test.js test/tools/content-crud.test.js test/tools/content-terms.test.js test/tools/content-media.test.js test/format/markdown.test.js",
     "test:smoke": "node test-mcp.js",
+    "integration:up": "node test/integration/provision.js",
+    "test:integration": "node --test test/integration/wordpress.test.js",
+    "integration:down": "docker compose -f test/integration/docker-compose.yml down -v",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."
   },
