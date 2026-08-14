@@ -23,7 +23,7 @@ const wp = new WPClient({
   flushEndpoint: WP_FLUSH_ENDPOINT || "wp-mcp/v1/flush-cache",
 });
 
-const server = new McpServer({ name: "mcp-wordpress", version: "1.0.0" });
+const server = new McpServer({ name: "mcp-wordpress", version: "1.3.0" });
 registerAll(server, { wp });
 
 async function main() {

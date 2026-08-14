@@ -17,9 +17,9 @@ Works with any WordPress site, any theme, any set of plugins.
 ### 1. Install
 
 ```bash
-npx @andreescocard/mcp-wordpress
+npx @leonardobora/mcp-wordpress
 # or clone and run locally:
-git clone https://github.com/andreescocard/mcp-wordpress.git
+git clone https://github.com/leonardobora/mcp-wordpress.git
 cd mcp-wordpress && npm install
 ```
 
@@ -40,7 +40,7 @@ Add a `.mcp.json` to the root of your project:
   "mcpServers": {
     "wordpress": {
       "command": "npx",
-      "args": ["-y", "@andreescocard/mcp-wordpress"],
+      "args": ["-y", "@leonardobora/mcp-wordpress"],
       "env": {
         "WP_SITE_URL": "https://your-site.com",
         "WP_USERNAME": "your-username",
@@ -186,6 +186,15 @@ Recent work brought the server from a single-file shortcode/Elementor tool to an
 - **Expanded tool coverage to 80 tools** — added Gutenberg block, revision, widget, menu, settings, pattern, and Blocksy layout tools, plus companion REST endpoints for scoped cache purges and revision restore.
 - **Gutenberg block and classic WordPress tools** — added block parsing/addressing/transform helpers, shortcode helpers, ad-creative generation, and the news-portal recipe (`src/portal/home.js`) that assembles canonical Gutenberg sections for breaking news, category grids, latest posts, popularity, and sponsors.
 - **Full-width ad creative blocks** — extended the structured ad-creative helper (`src/blocks/ad.js`) with a `full_width` option for edge-to-edge placements.
+
+## Acknowledgment
+
+The expansion from a 14-tool server to the current 80-tool modular MCP server was
+authored by **André Escocard** ([andreescocard](https://github.com/andreescocard)) and
+merged in [PR #1](https://github.com/leonardobora/mcp-wordpress/pull/1): tool registry,
+dry-run and destructive-operation safeguards, content/media/taxonomy tools, Gutenberg
+blocks, menus, widgets, revisions, patterns, settings, the Blocksy companion endpoints,
+the Docker WordPress integration suite, and CI/lint/typecheck coverage.
 
 ## License
 

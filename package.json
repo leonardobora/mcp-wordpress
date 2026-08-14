@@ -1,5 +1,5 @@
 {
-  "name": "@andreescocard/mcp-wordpress",
+  "name": "@leonardobora/mcp-wordpress",
   "version": "1.3.0",
   "description": "MCP server for WordPress REST API — manage pages, posts, shortcodes and Elementor content from Claude Code.",
   "type": "module",
@@ -37,11 +37,11 @@
     "shortcodes",
     "model-context-protocol"
   ],
-  "author": "Andree Scocard",
+  "author": "Leonardo Bora",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/andreescocard/mcp-wordpress"
+    "url": "https://github.com/leonardobora/mcp-wordpress"
   },
   "engines": {
     "node": ">=18.0.0"
