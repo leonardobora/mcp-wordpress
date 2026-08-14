@@ -93,7 +93,7 @@ If your site already has a custom cache flush endpoint, set the `WP_FLUSH_ENDPOI
 | `wp_list_media`, `wp_get_media`, `wp_upload_media`, `wp_update_media`, `wp_delete_media`, `wp_set_featured_image` | Media library and featured-image operations |
 | `wp_blocks_list`, `wp_blocks_get`, `wp_blocks_find` | Gutenberg outlines and safe block addressing |
 | `wp_blocks_insert`, `wp_blocks_replace`, `wp_blocks_update`, `wp_blocks_delete`, `wp_blocks_move` | Gutenberg mutations with structural diffs, hash guards, and normalization checks |
-| `wp_list_sidebars`, `wp_list_widgets`, `wp_get_widget`, `wp_create_widget`, `wp_update_widget`, `wp_delete_widget`, `wp_move_widget` | Classic widget management, exact ordering, and structured ad creatives |
+| `wp_list_sidebars`, `wp_list_widgets`, `wp_get_widget`, `wp_create_widget`, `wp_update_widget`, `wp_delete_widget`, `wp_move_widget` | Classic widget management, exact ordering, and structured ad creatives (including full-width placements) |
 | `wp_list_content_blocks`, `wp_get_content_block`, `wp_update_content_block` | Existing Blocksy Content Block slots; creation is intentionally unavailable to prevent orphan blocks |
 | `wp_list_revisions`, `wp_get_revision`, `wp_diff_revision`, `wp_restore_revision` | Revision history and restore with an honest core REST fallback |
 | `wp_list_menus`, `wp_get_menu`, `wp_create_menu`, `wp_update_menu`, `wp_delete_menu`, `wp_list_menu_locations`, `wp_assign_menu_location` | Classic menus and theme-location assignment |
@@ -107,7 +107,6 @@ If your site already has a custom cache flush endpoint, set the `WP_FLUSH_ENDPOI
 | `wp_update_post_content` | Replace entire post content |
 | `wp_replace_shortcode` | Find and replace a specific shortcode in a page |
 | `wp_insert_shortcode` | Insert content before/after a shortcode |
-| `wp_list_media` | List media library items with URLs |
 | `wp_elementor_get_shortcode_content`, `wp_elementor_update_shortcode_content` | Reserved compatibility tools that currently fail explicitly; safe Elementor REST support is planned for v1.4 |
 | `wp_flush_cache` | Flush WordPress + Elementor + plugin caches |
 
@@ -152,6 +151,8 @@ All supported mutations accept `dry_run:true`. Set `WP_MCP_DRY_RUN=1` to force p
 | `WP_USERNAME` | Yes | WordPress username |
 | `WP_APP_PASSWORD` | Yes | Application Password |
 | `WP_FLUSH_ENDPOINT` | No | Custom REST endpoint for cache flush (default: `wp-mcp/v1/flush-cache`) |
+| `WP_MCP_DRY_RUN` | No | Set to `1` to force every supported mutation into dry-run mode, regardless of per-call `dry_run` |
+| `WP_MCP_CONFIRM_DESTRUCTIVE` | No | Set to `1` to require a matching dry-run immediately before any permanent (`force:true`) deletion |
 
 ## Testing
 
@@ -173,6 +174,18 @@ npm run integration:down
 ```
 
 The integration environment uses only project-scoped containers and named volumes. `integration:down` removes those test volumes.
+
+## What's New
+
+Recent work brought the server from a single-file shortcode/Elementor tool to an 80-tool modular MCP server with a real WordPress test loop:
+
+- **Modularized tools with dry-run support** — split the monolithic server into per-domain tool modules (`src/tools/*.js`) behind a shared registry (`src/registry.js`), and added opt-in `dry_run` previews plus the `WP_MCP_DRY_RUN` / `WP_MCP_CONFIRM_DESTRUCTIVE` env-var safeguards for destructive calls.
+- **Content CRUD and taxonomy tools** — added full page/post create-update-delete and category/tag management, including idempotent `wp_ensure_category`/`wp_ensure_tag`.
+- **Media management tools** — added the media library and featured-image tool set (`wp_list_media`, `wp_upload_media`, `wp_update_media`, `wp_delete_media`, `wp_set_featured_image`).
+- **Docker WordPress integration suite** — added a project-scoped Docker Compose environment (`test/integration/`) that provisions a real WordPress 6.8 + Blocksy site and runs end-to-end tests against it (`WP_MCP_IT=1 npm run test:integration`), wired into CI.
+- **Expanded tool coverage to 80 tools** — added Gutenberg block, revision, widget, menu, settings, pattern, and Blocksy layout tools, plus companion REST endpoints for scoped cache purges and revision restore.
+- **Gutenberg block and classic WordPress tools** — added block parsing/addressing/transform helpers, shortcode helpers, ad-creative generation, and the news-portal recipe (`src/portal/home.js`) that assembles canonical Gutenberg sections for breaking news, category grids, latest posts, popularity, and sponsors.
+- **Full-width ad creative blocks** — extended the structured ad-creative helper (`src/blocks/ad.js`) with a `full_width` option for edge-to-edge placements.
 
 ## License
 
