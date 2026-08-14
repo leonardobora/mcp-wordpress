@@ -15,6 +15,7 @@ export const AdCreative = z.object({
   destination_url: z.string().url(),
   target: z.enum(["_self", "_blank"]).default("_blank"),
   loading: z.enum(["lazy", "eager"]).default("lazy"),
+  full_width: z.boolean().default(false),
 });
 const CreativeFields = {
   block_content: z.string().min(1).optional(),
@@ -173,6 +174,7 @@ export async function prepareCreative(wp, args, required) {
     destination_url: args.ad_creative.destination_url,
     target: args.ad_creative.target,
     loading: args.ad_creative.loading,
+    full_width: args.ad_creative.full_width,
   });
   return { content, ad: inspectAdBlock(content) };
 }

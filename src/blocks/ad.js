@@ -16,26 +16,30 @@ export class AdCreativeError extends Error {
 /**
  * Generate canonical core/image markup for one directly sold advertisement.
  * All network-derived media data must be resolved before calling this pure helper.
- * @param {{advertiser:string,slot_key:string,media:{id:number,source_url:string,width:number,height:number,alt_text:string},destination_url:string,target?:"_self"|"_blank",loading?:"lazy"|"eager"}} creative
+ * @param {{advertiser:string,slot_key:string,media:{id:number,source_url:string,width:number,height:number,alt_text:string},destination_url:string,target?:"_self"|"_blank",loading?:"lazy"|"eager",full_width?:boolean}} creative
  */
 export function buildAdBlock(creative) {
   validateCreative(creative);
   const target = creative.target ?? "_blank";
   const loading = creative.loading ?? "lazy";
+  const fullWidth = creative.full_width ?? false;
   const name = `Ad: ${creative.advertiser} | ${creative.slot_key}`;
   const attrs = {
     id: creative.media.id,
     sizeSlug: "full",
     linkDestination: "custom",
     metadata: { name },
+    ...(fullWidth ? { full_width: true } : {}),
   };
   const targetAttr = target === "_blank" ? ' target="_blank"' : "";
+  const figureAttr = fullWidth ? ' style="width:100%;margin:0"' : "";
+  const linkAttr = fullWidth ? ' style="display:block;width:100%"' : "";
+  const imgAttr = fullWidth ? ' style="width:100%;height:auto;display:block"' : "";
   const html = [
-    '<figure class="wp-block-image size-full">',
-    `<a href="${escapeAttribute(creative.destination_url)}"${targetAttr} rel="sponsored noopener" aria-label="Publicidade: ${escapeAttribute(creative.advertiser)}">`,
-    `<img src="${escapeAttribute(creative.media.source_url)}" alt="${escapeAttribute(creative.media.alt_text)}" class="wp-image-${creative.media.id}" width="${creative.media.width}" height="${creative.media.height}" loading="${loading}"/>`,
+    `<figure class="wp-block-image size-full"${figureAttr}>`,
+    `<a href="${escapeAttribute(creative.destination_url)}"${targetAttr} rel="sponsored noopener" aria-label="Publicidade: ${escapeAttribute(creative.advertiser)}"${linkAttr}>`,
+    `<img src="${escapeAttribute(creative.media.source_url)}" alt="${escapeAttribute(creative.media.alt_text)}" class="wp-image-${creative.media.id}" width="${creative.media.width}" height="${creative.media.height}" loading="${loading}"${imgAttr}/>`,
     "</a>",
-    '<figcaption class="wp-element-caption">Publicidade</figcaption>',
     "</figure>",
   ].join("");
   return serializeBlocks([{

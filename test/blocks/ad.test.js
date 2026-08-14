@@ -27,7 +27,8 @@ test("ad helper emits canonical, identifiable, sponsored and accessible block ma
   assert.match(markup, /rel="sponsored noopener"/);
   assert.match(markup, /loading="lazy"/);
   assert.match(markup, /width="1200" height="300"/);
-  assert.match(markup, />Publicidade<\/figcaption>/);
+  assert.doesNotMatch(markup, /figcaption/);
+  assert.match(markup, /aria-label="Publicidade: Mercado São José"/);
   assert.match(markup, /a=1&amp;b=2/);
   assert.deepEqual(inspectAdBlock(markup), {
     advertiser: "Mercado São José",
@@ -36,6 +37,18 @@ test("ad helper emits canonical, identifiable, sponsored and accessible block ma
     destination_url: "https://advertiser.example/ofertas?a=1&b=2",
     source_url: "https://example.com/banner.jpg",
   });
+});
+
+test("ad helper emits full-width style attributes when full_width is true, and none when false", () => {
+  const fullWidthMarkup = buildAdBlock({ ...creative, full_width: true });
+  assert.match(fullWidthMarkup, /<figure class="wp-block-image size-full" style="width:100%;margin:0">/);
+  assert.match(fullWidthMarkup, /<a[^>]* style="display:block;width:100%"/);
+  assert.match(fullWidthMarkup, /<img[^>]* style="width:100%;height:auto;display:block"/);
+  assert.match(fullWidthMarkup, /"full_width":true/);
+
+  const defaultMarkup = buildAdBlock({ ...creative, full_width: false });
+  assert.doesNotMatch(defaultMarkup, /style="/);
+  assert.doesNotMatch(defaultMarkup, /full_width/);
 });
 
 test("ad helper rejects unsafe destinations and incomplete attachments", () => {
