@@ -4,3 +4,6 @@ node_modules/
 !.env.example
 mcp_err.log
 mcp_test_err.log
+plans/*
+.credentials.json
+test/integration/.credentials.json

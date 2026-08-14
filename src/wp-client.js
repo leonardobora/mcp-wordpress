@@ -1,90 +1,183 @@
-/**
- * WordPress REST API client.
- *
- * Requires:
- *   - WP_SITE_URL      (e.g. https://your-site.com)
- *   - WP_USERNAME       (WordPress username with Editor/Admin role)
- *   - WP_APP_PASSWORD   (Application Password — generate in Users > Profile > Application Passwords)
- *   - WP_FLUSH_ENDPOINT (optional — REST namespace for cache flush, default: wp-mcp/v1/flush-cache)
- */
+// @ts-check
+
+import { WpApiError, fromResponse } from "./wp/errors.js";
+import { buildQuery, clampPerPage, readPageMeta } from "./wp/pagination.js";
+
+const RETRYABLE_STATUSES = new Set([502, 503, 504]);
+const IDEMPOTENT_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 export class WPClient {
-  /** @param {{ siteUrl: string, username: string, appPassword: string, flushEndpoint?: string }} opts */
-  constructor({ siteUrl, username, appPassword, flushEndpoint }) {
-    // Normalise: strip trailing slash
-    this.baseUrl = siteUrl.replace(/\/+$/, "") + "/wp-json/wp/v2";
-    this.rootUrl = siteUrl.replace(/\/+$/, "") + "/wp-json";
+  /**
+   * @param {{siteUrl: string, username: string, appPassword: string, flushEndpoint?: string, fetchImpl?: typeof fetch, timeoutMs?: number, uploadTimeoutMs?: number}} opts
+   */
+  constructor({
+    siteUrl,
+    username,
+    appPassword,
+    flushEndpoint,
+    fetchImpl = fetch,
+    timeoutMs = 30_000,
+    uploadTimeoutMs = 120_000,
+  }) {
+    const siteRoot = siteUrl.replace(/\/+$/, "");
+    this.baseUrl = `${siteRoot}/wp-json/wp/v2`;
+    this.rootUrl = `${siteRoot}/wp-json`;
     this.flushEndpoint = flushEndpoint || "wp-mcp/v1/flush-cache";
+    this.fetchImpl = fetchImpl;
+    this.timeoutMs = timeoutMs;
+    this.uploadTimeoutMs = uploadTimeoutMs;
     this.auth =
       "Basic " + Buffer.from(`${username}:${appPassword}`).toString("base64");
   }
 
-  // ------------------------------------------------------------------ fetch
   /**
-   * @param {string} path   e.g. "/pages" or "/pages/123"
-   * @param {object} [opts] fetch options override
+   * @param {string} path
+   * @param {RequestInit & {root?: boolean, timeoutMs?: number}} [opts]
    * @returns {Promise<any>}
    */
   async request(path, opts = {}) {
-    const url = `${this.baseUrl}${path}`;
-    const res = await fetch(url, {
-      ...opts,
-      headers: {
-        Authorization: this.auth,
-        "Content-Type": "application/json",
-        ...(opts.headers || {}),
-      },
-    });
+    const { data } = await this.requestWithMeta(path, opts);
+    return data;
+  }
 
-    if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      throw new Error(`WP API ${res.status} ${res.statusText}: ${body}`);
+  /**
+   * @param {string} path
+   * @param {RequestInit & {root?: boolean, timeoutMs?: number}} [opts]
+   */
+  async requestWithMeta(path, opts = {}) {
+    const method = (opts.method || "GET").toUpperCase();
+    const root = opts.root ? this.rootUrl : this.baseUrl;
+    const url = `${root}${path}`;
+    const timeoutMs = opts.timeoutMs ?? this.timeoutMs;
+    const headers = new Headers(opts.headers);
+    headers.set("Authorization", this.auth);
+    if (opts.body && !headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
     }
 
-    // Some endpoints return 204 with no body
-    const text = await res.text();
-    return text ? JSON.parse(text) : null;
+    const requestInit = { ...opts, method, headers };
+    delete requestInit.root;
+    delete requestInit.timeoutMs;
+
+    const attempts = IDEMPOTENT_METHODS.has(method) ? 2 : 1;
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      try {
+        const signal = opts.signal ?? AbortSignal.timeout(timeoutMs);
+        const response = await this.fetchImpl(url, { ...requestInit, signal });
+        const text = await response.text();
+        const body = parseBody(text, response.headers.get("content-type"));
+
+        if (!response.ok) {
+          if (
+            attempt + 1 < attempts &&
+            RETRYABLE_STATUSES.has(response.status)
+          ) {
+            await retryDelay(attempt);
+            continue;
+          }
+          throw fromResponse(response, body, { method, path });
+        }
+
+        return { data: body, headers: response.headers, status: response.status };
+      } catch (error) {
+        if (error instanceof WpApiError) throw error;
+        const aborted = isAbortError(error);
+        if (!aborted && attempt + 1 < attempts) {
+          await retryDelay(attempt);
+          continue;
+        }
+        throw new WpApiError(
+          aborted ? "WordPress request timed out." : "WordPress network request failed.",
+          {
+            status: aborted ? -1 : 0,
+            code: aborted ? "timeout" : "network_error",
+            endpoint: `${method} ${path.split("?", 1)[0]}`,
+            cause: error,
+          },
+        );
+      }
+    }
+    throw new Error("Unreachable request state");
   }
 
-  // -------------------------------------------------------------- pages
   /**
-   * List pages (up to `perPage`).
-   * @param {{ perPage?: number, page?: number, search?: string, status?: string }} [q]
+   * @param {string} path
+   * @param {{page?: number, perPage?: number}} [paging]
    */
+  async requestPaged(path, paging = {}) {
+    const page = Math.max(1, Math.trunc(paging.page ?? 1));
+    const perPage = clampPerPage(paging.perPage);
+    const separator = path.includes("?") ? "&" : "?";
+    const result = await this.requestWithMeta(
+      `${path}${separator}${buildQuery({ page, per_page: perPage })}`,
+    );
+    const items = Array.isArray(result.data) ? result.data : [];
+    return {
+      items,
+      ...readPageMeta(result.headers, { page, perPage, itemCount: items.length }),
+    };
+  }
+
+  /**
+   * Fetch an external upload source without forwarding WordPress credentials.
+   * @param {string} url
+   * @returns {Promise<{bytes: Buffer, contentType: string | null}>}
+   */
+  async fetchExternal(url) {
+    let response;
+    try {
+      response = await this.fetchImpl(url, {
+        signal: AbortSignal.timeout(this.uploadTimeoutMs),
+      });
+    } catch (error) {
+      throw new WpApiError("External media download failed.", {
+        status: isAbortError(error) ? -1 : 0,
+        code: isAbortError(error) ? "timeout" : "network_error",
+        endpoint: "GET external-media-source",
+        cause: error,
+      });
+    }
+    if (!response.ok) {
+      throw new WpApiError(`External media source returned HTTP ${response.status}.`, {
+        status: response.status,
+        statusText: response.statusText,
+        code: "media_source_error",
+        endpoint: "GET external-media-source",
+      });
+    }
+    return {
+      bytes: Buffer.from(await response.arrayBuffer()),
+      contentType: response.headers.get("content-type"),
+    };
+  }
+
+  /** @param {{perPage?: number, page?: number, search?: string, status?: string}} [q] */
   async listPages(q = {}) {
-    const params = new URLSearchParams();
-    params.set("per_page", String(q.perPage ?? 100));
-    params.set("page", String(q.page ?? 1));
-    params.set("_fields", "id,title,slug,status,link,modified");
-    if (q.search) params.set("search", q.search);
-    if (q.status) params.set("status", q.status);
-    return this.request(`/pages?${params}`);
+    const query = buildQuery({
+      _fields: "id,title,slug,status,link,modified,modified_gmt",
+      search: q.search,
+      status: q.status,
+    });
+    return this.requestPaged(`/pages?${query}`, q);
   }
 
-  /**
-   * Get a single page by ID.
-   * @param {number} id
-   */
+  /** @param {number} id */
   async getPage(id) {
     return this.request(`/pages/${id}?context=edit`);
   }
 
-  /**
-   * Get page by slug.
-   * @param {string} slug
-   */
+  /** @param {string} slug */
   async getPageBySlug(slug) {
-    const pages = await this.request(
-      `/pages?slug=${encodeURIComponent(slug)}&status=publish,draft,private&context=edit`
-    );
+    const query = buildQuery({
+      slug,
+      status: "publish,future,draft,pending,private",
+      context: "edit",
+    });
+    const pages = await this.request(`/pages?${query}`);
     return pages?.[0] ?? null;
   }
 
-  /**
-   * Update page content.
-   * @param {number} id
-   * @param {{ content?: string, title?: string, status?: string }} data
-   */
+  /** @param {number} id @param {{content?: string, title?: string, status?: string}} data */
   async updatePage(id, data) {
     return this.request(`/pages/${id}`, {
       method: "POST",
@@ -92,18 +185,14 @@ export class WPClient {
     });
   }
 
-  // -------------------------------------------------------------- posts
-  /**
-   * @param {{ perPage?: number, page?: number, search?: string, status?: string }} [q]
-   */
+  /** @param {{perPage?: number, page?: number, search?: string, status?: string}} [q] */
   async listPosts(q = {}) {
-    const params = new URLSearchParams();
-    params.set("per_page", String(q.perPage ?? 100));
-    params.set("page", String(q.page ?? 1));
-    params.set("_fields", "id,title,slug,status,link,modified");
-    if (q.search) params.set("search", q.search);
-    if (q.status) params.set("status", q.status);
-    return this.request(`/posts?${params}`);
+    const query = buildQuery({
+      _fields: "id,title,slug,status,link,modified,modified_gmt",
+      search: q.search,
+      status: q.status,
+    });
+    return this.requestPaged(`/posts?${query}`, q);
   }
 
   /** @param {number} id */
@@ -111,10 +200,7 @@ export class WPClient {
     return this.request(`/posts/${id}?context=edit`);
   }
 
-  /**
-   * @param {number} id
-   * @param {{ content?: string, title?: string, status?: string }} data
-   */
+  /** @param {number} id @param {{content?: string, title?: string, status?: string}} data */
   async updatePost(id, data) {
     return this.request(`/posts/${id}`, {
       method: "POST",
@@ -122,64 +208,93 @@ export class WPClient {
     });
   }
 
-  // -------------------------------------------------------------- media
-  /**
-   * @param {{ perPage?: number, page?: number, search?: string }} [q]
-   */
+  /** @param {{perPage?: number, page?: number, search?: string, mediaType?: string, mimeType?: string}} [q] */
   async listMedia(q = {}) {
-    const params = new URLSearchParams();
-    params.set("per_page", String(q.perPage ?? 20));
-    params.set("page", String(q.page ?? 1));
-    params.set("_fields", "id,title,source_url,alt_text,media_details");
-    if (q.search) params.set("search", q.search);
-    return this.request(`/media?${params}`);
+    const query = buildQuery({
+      _fields: "id,title,source_url,alt_text,media_details,modified_gmt",
+      search: q.search,
+      media_type: q.mediaType,
+      mime_type: q.mimeType,
+    });
+    return this.requestPaged(`/media?${query}`, q);
   }
 
-  // -------------------------------------------------------------- cache
-  /**
-   * Flush caches via the mu-plugin endpoint (see examples/mcp-wordpress-flush-cache.php).
-   * @param {number} [pageId]
-   */
+  /** @param {number} [pageId] */
   async flushCache(pageId) {
-    const res = await fetch(`${this.rootUrl}/${this.flushEndpoint}`, {
+    return this.request(`/${this.flushEndpoint}`, {
+      root: true,
       method: "POST",
-      headers: {
-        Authorization: this.auth,
-        "Content-Type": "application/json",
-      },
       body: JSON.stringify(pageId ? { page_id: pageId } : {}),
     });
-    if (!res.ok) throw new Error(`Cache flush failed: ${res.status}`);
-    return res.json();
-  }
-
-  // -------------------------------------------------------------- Elementor meta
-  /**
-   * Get raw page data including meta (for Elementor _elementor_data).
-   * @param {number} id
-   */
-  async getPageRaw(id) {
-    return this.request(`/pages/${id}?context=edit`);
   }
 
   /**
-   * Update page meta fields (e.g. _elementor_data).
-   * @param {number} id
-   * @param {Record<string, any>} meta
+   * Elementor stores its document in protected post meta that WordPress core
+   * does not expose through the posts REST controller.
    */
-  async updatePageMeta(id, meta) {
-    return this.request(`/pages/${id}`, {
-      method: "POST",
-      body: JSON.stringify({ meta }),
-    });
+  /** @param {number} _id @returns {Promise<any>} */
+  async getPageRaw(_id) {
+    void _id;
+    throw new WpApiError(
+      "Elementor document access is unavailable until the optional MCP Elementor endpoint is installed.",
+      {
+        status: 501,
+        code: "elementor_rest_unsupported",
+        endpoint: "GET /wp-mcp/v1/elementor/document",
+        suggestion:
+          "Use regular post_content tools, or wait for the v1.4 Elementor helper endpoint.",
+      },
+    );
   }
 
-  // -------------------------------------------------------------- site info
+  /** @param {number} _id @param {Record<string, any>} _meta @returns {Promise<any>} */
+  async updatePageMeta(_id, _meta) {
+    void _id;
+    void _meta;
+    throw new WpApiError(
+      "Elementor document updates through protected post meta are not supported.",
+      {
+        status: 501,
+        code: "elementor_rest_unsupported",
+        endpoint: "POST /wp-mcp/v1/elementor/document",
+        suggestion:
+          "Do not write _elementor_data through /wp/v2/pages; WordPress silently discards it.",
+      },
+    );
+  }
+
   async getSiteInfo() {
-    const res = await fetch(this.rootUrl, {
-      headers: { Authorization: this.auth },
-    });
-    if (!res.ok) throw new Error(`WP API ${res.status}`);
-    return res.json();
+    return this.request("", { root: true });
   }
+}
+
+/** @param {string} text @param {string | null} contentType */
+function parseBody(text, contentType) {
+  if (!text) return null;
+  if (contentType?.includes("json")) {
+    try {
+      return JSON.parse(text);
+    } catch {
+      return text;
+    }
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+/** @param {unknown} error */
+function isAbortError(error) {
+  return (
+    error instanceof Error &&
+    (error.name === "AbortError" || error.name === "TimeoutError")
+  );
+}
+
+/** @param {number} attempt */
+function retryDelay(attempt) {
+  const milliseconds = 50 * 2 ** attempt + Math.floor(Math.random() * 50);
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }

@@ -8,4 +8,6 @@ mcp_err.log
 *.md
 !README.md
 test-mcp.js
-examples/
+test/
+plans/
+docs/
