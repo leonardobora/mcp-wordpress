@@ -11,3 +11,5 @@ test-mcp.js
 test/
 plans/
 docs/
+.serena/
+.github/
