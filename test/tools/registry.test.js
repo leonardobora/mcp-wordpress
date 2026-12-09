@@ -91,3 +91,21 @@ test("registry exposes compatibility and v1.1 CRUD tools exactly once", () => {
     "wp_site_info",
   ]);
 });
+
+test("README and package metadata match the runtime registry", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const readme = await readFile(new URL("../../README.md", import.meta.url), "utf8");
+  const advertised = readme.match(/\*\*(\d+) tools\*\*/);
+  assert.ok(advertised, "README must advertise a tool count");
+  assert.equal(Number(advertised[1]), tools.length);
+
+  const manifest = JSON.parse(
+    await readFile(new URL("../../package.json", import.meta.url), "utf8"),
+  );
+  const elementorModule = await import("../../src/tools/elementor.js");
+  assert.equal(elementorModule.tools.length, 2);
+  assert.equal(typeof manifest.version, "string");
+  for (const tool of tools) {
+    assert.match(tool.name, /^wp_[a-z0-9_]+$/, `${tool.name} must stay wp_-prefixed`);
+  }
+});

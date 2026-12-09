@@ -73,10 +73,59 @@ test("network errors are structured and do not leak credentials", async () => {
   });
 });
 
-test("Elementor protected-meta methods fail loudly", async () => {
-  const client = new WPClient({ ...credentials, fetchImpl: async () => new Response() });
+test("Elementor document methods refuse when the companion route is absent", async () => {
+  const client = new WPClient({
+    ...credentials,
+    fetchImpl: async () => Response.json({ routes: { "/wp/v2/posts": {} } }),
+  });
   await assert.rejects(client.getPageRaw(1), { code: "elementor_rest_unsupported" });
-  await assert.rejects(client.updatePageMeta(1, {}), { code: "elementor_rest_unsupported" });
+  await assert.rejects(client.updatePageMeta(1, { shortcode: "[x]" }), {
+    code: "elementor_rest_unsupported",
+  });
+});
+
+test("Elementor document methods read and write through the companion route", async () => {
+  /** @type {{url: string, method: string, body: string | undefined}[]} */
+  const calls = [];
+  const client = new WPClient({
+    ...credentials,
+    fetchImpl: async (/** @type {any} */ url, /** @type {any} */ options) => {
+      calls.push({ url: String(url), method: options.method, body: options.body });
+      if (String(url).endsWith("/wp-json")) {
+        return Response.json({ routes: { "/wp-mcp/v1/elementor/document": {} } });
+      }
+      if (options.method === "POST") {
+        return Response.json({
+          success: true,
+          page_id: 7,
+          widget_id: "abc1234",
+          previous_shortcode: "[old]",
+          shortcode: "[new]",
+          save_strategy: "elementor_document_api",
+        });
+      }
+      return Response.json({
+        page_id: 7,
+        post_type: "page",
+        element_count: 2,
+        shortcode_widgets: [{ widget_id: "abc1234", shortcode: "[old]" }],
+      });
+    },
+  });
+
+  const document = await client.getPageRaw(7);
+  assert.equal(document.shortcode_widgets[0].widget_id, "abc1234");
+  assert.match(calls[1].url, /\/wp-json\/wp-mcp\/v1\/elementor\/document\?page_id=7$/);
+
+  const written = await client.updatePageMeta(7, { widgetId: "abc1234", shortcode: "[new]" });
+  assert.equal(written.shortcode, "[new]");
+  const posts = calls.filter((call) => call.method === "POST");
+  assert.equal(posts.length, 1);
+  assert.deepEqual(JSON.parse(String(posts[0].body)), {
+    page_id: 7,
+    widget_id: "abc1234",
+    shortcode: "[new]",
+  });
 });
 
 test("external media downloads never receive WordPress authorization", async () => {

@@ -7,6 +7,7 @@ Works with any WordPress site, any theme, any set of plugins.
 ## Features
 
 - **80 tools** covering content CRUD, Gutenberg blocks, direct-sale ads, classic menus/widgets, settings, Blocksy page layout, patterns, revisions, taxonomies, media, shortcode surgery, site diagnostics, and cache
+- **Elementor document access** — reads and rewrites shortcode widgets inside `_elementor_data` through the companion route, because core REST silently discards protected-meta writes
 - **Shortcode parser** — reads, replaces, and inserts shortcodes without touching surrounding content
 - **Gutenberg-native** — addresses blocks by path, hash, anchor, metadata name, or explicit query and prevents ambiguous edits
 - **Cache flush** — clears Elementor CSS, WP object cache, and popular cache plugins (W3TC, LiteSpeed, WP Super Cache, WP Fastest Cache)
@@ -69,9 +70,18 @@ Or if running from a local clone:
 }
 ```
 
-### 4. (Optional) Enable cache flush
+### 4. (Optional) Install the companion mu-plugin
 
-Copy `examples/mcp-wordpress-flush-cache.php` to your WordPress `wp-content/mu-plugins/` directory. This enables the `wp_flush_cache` tool.
+Copy `examples/mcp-wordpress-flush-cache.php` to your WordPress `wp-content/mu-plugins/` directory. Companion `1.2.0` registers four routes:
+
+| Route | Enables |
+|---|---|
+| `POST wp-mcp/v1/flush-cache` | `wp_flush_cache` |
+| `POST wp-mcp/v1/revisions/restore` | native revision restore for `wp_restore_revision` |
+| `GET|POST wp-mcp/v1/blocksy/page-layout` | `wp_set_blocksy_page_layout` |
+| `GET|POST wp-mcp/v1/elementor/document` | `wp_elementor_get_shortcode_content` / `wp_elementor_update_shortcode_content` |
+
+Every tool that needs a companion route probes `/wp-json/` first and fails with a structured `501` pointing at this file when the route is missing. The Elementor route also needs the Elementor plugin active to persist through Elementor's document API; without Elementor it falls back to a direct `_elementor_data` write and reports `save_strategy: direct_meta_write`.
 
 If your site already has a custom cache flush endpoint, set the `WP_FLUSH_ENDPOINT` env var:
 
@@ -107,7 +117,8 @@ If your site already has a custom cache flush endpoint, set the `WP_FLUSH_ENDPOI
 | `wp_update_post_content` | Replace entire post content |
 | `wp_replace_shortcode` | Find and replace a specific shortcode in a page |
 | `wp_insert_shortcode` | Insert content before/after a shortcode |
-| `wp_elementor_get_shortcode_content`, `wp_elementor_update_shortcode_content` | Reserved compatibility tools that currently fail explicitly; safe Elementor REST support is planned for v1.4 |
+| `wp_elementor_get_shortcode_content` | Read the Elementor document through the companion route and list its shortcode widgets (`edit_post` + companion `1.2.0`) |
+| `wp_elementor_update_shortcode_content` | Rewrite one shortcode widget; refuses to guess when the document holds several unless `widget_id` is passed |
 | `wp_flush_cache` | Flush WordPress + Elementor + plugin caches |
 
 ## Usage Examples
@@ -131,7 +142,7 @@ For shortcode operations, the server includes a custom parser (`shortcode-utils.
 
 The news-portal recipe in `src/portal/home.js` generates canonical Gutenberg sections for breaking news, category grids, latest posts, popularity, and up to three sponsors, plus an ordered sidebar recipe. Its Docker integration test applies the recipe through the registered MCP tools and verifies the resulting public HTML. Popularity is explicit: comments mode is labelled “Em alta por comentários”; “Mais vistas” requires a real view-provider shortcode.
 
-Elementor `_elementor_data` is protected post meta and cannot be safely read or written through the core posts REST controller. The compatibility tools therefore fail explicitly instead of reporting false success.
+Elementor keeps its document in the protected `_elementor_data` post meta, and core REST discards writes to it without an error. The two Elementor tools therefore go through the companion `wp-mcp/v1/elementor/document` route, which walks the element tree, refuses ambiguous targets, persists through Elementor's document API when the plugin is active, and falls back to a direct meta write plus cache purge when it is not.
 
 All supported mutations accept `dry_run:true`. Set `WP_MCP_DRY_RUN=1` to force previews globally. Set `WP_MCP_CONFIRM_DESTRUCTIVE=1` to require a matching dry-run immediately before any permanent (`force:true`) deletion.
 
@@ -165,7 +176,7 @@ npm run lint
 npm run test:smoke
 ```
 
-Run the isolated WordPress 6.8 + Blocksy integration suite with Docker:
+Run the isolated WordPress 7.1 + Blocksy + Elementor integration suite with Docker:
 
 ```bash
 npm run integration:up
@@ -177,12 +188,19 @@ The integration environment uses only project-scoped containers and named volume
 
 ## What's New
 
+### 1.4.0
+
+- **WordPress 7.1 verified** — the Docker integration suite now pins `wordpress:7.1.5-php8.3-apache` (measured: WordPress 7.1.5) with Blocksy and Elementor installed; 14 end-to-end tests and 77 unit tests pass.
+- **Elementor document tools are real** — `wp_elementor_get_shortcode_content` and `wp_elementor_update_shortcode_content` no longer fail unconditionally. Companion `1.2.0` adds `GET|POST wp-mcp/v1/elementor/document`, which reads the element tree, rewrites one shortcode widget, refuses ambiguous documents without a `widget_id`, and persists through Elementor's document API (`save_strategy: elementor_document_api`) with a direct-meta fallback.
+- **Tool count is measured, not grepped** — `src/registry.js` registers 80 unique `wp_*` tools at runtime; that number is what the README publishes and what `test/tools/registry.test.js` asserts.
+- **Package contents pinned** — `package.json` now declares a `files` whitelist, so the tarball ships `src/`, `examples/`, `README.md` and `LICENSE` only.
+
 Recent work brought the server from a single-file shortcode/Elementor tool to an 80-tool modular MCP server with a real WordPress test loop:
 
 - **Modularized tools with dry-run support** — split the monolithic server into per-domain tool modules (`src/tools/*.js`) behind a shared registry (`src/registry.js`), and added opt-in `dry_run` previews plus the `WP_MCP_DRY_RUN` / `WP_MCP_CONFIRM_DESTRUCTIVE` env-var safeguards for destructive calls.
 - **Content CRUD and taxonomy tools** — added full page/post create-update-delete and category/tag management, including idempotent `wp_ensure_category`/`wp_ensure_tag`.
 - **Media management tools** — added the media library and featured-image tool set (`wp_list_media`, `wp_upload_media`, `wp_update_media`, `wp_delete_media`, `wp_set_featured_image`).
-- **Docker WordPress integration suite** — added a project-scoped Docker Compose environment (`test/integration/`) that provisions a real WordPress 6.8 + Blocksy site and runs end-to-end tests against it (`WP_MCP_IT=1 npm run test:integration`), wired into CI.
+- **Docker WordPress integration suite** — added a project-scoped Docker Compose environment (`test/integration/`) that provisions a real WordPress + Blocksy site and runs end-to-end tests against it (`WP_MCP_IT=1 npm run test:integration`), wired into CI.
 - **Expanded tool coverage to 80 tools** — added Gutenberg block, revision, widget, menu, settings, pattern, and Blocksy layout tools, plus companion REST endpoints for scoped cache purges and revision restore.
 - **Gutenberg block and classic WordPress tools** — added block parsing/addressing/transform helpers, shortcode helpers, ad-creative generation, and the news-portal recipe (`src/portal/home.js`) that assembles canonical Gutenberg sections for breaking news, category grids, latest posts, popularity, and sponsors.
 - **Full-width ad creative blocks** — extended the structured ad-creative helper (`src/blocks/ad.js`) with a `full_width` option for edge-to-edge placements.

@@ -230,35 +230,55 @@ export class WPClient {
 
   /**
    * Elementor stores its document in protected post meta that WordPress core
-   * does not expose through the posts REST controller.
+   * does not expose through the posts REST controller, so element reads and
+   * writes go through the optional wp-mcp companion route.
    */
-  /** @param {number} _id @returns {Promise<any>} */
-  async getPageRaw(_id) {
-    void _id;
+  /** @param {number} id @returns {Promise<any>} */
+  async getPageRaw(id) {
+    await this.assertElementorDocumentRoute();
+    return this.request(`/wp-mcp/v1/elementor/document?page_id=${id}`, {
+      root: true,
+    });
+  }
+
+  /**
+   * @param {number} id
+   * @param {{widgetId?: string, shortcode: string}} document
+   * @returns {Promise<any>}
+   */
+  async updatePageMeta(id, document) {
+    await this.assertElementorDocumentRoute();
+    return this.request("/wp-mcp/v1/elementor/document", {
+      method: "POST",
+      root: true,
+      body: JSON.stringify({
+        page_id: id,
+        widget_id: document.widgetId,
+        shortcode: document.shortcode,
+      }),
+    });
+  }
+
+  /** @returns {Promise<boolean>} */
+  async hasElementorDocumentRoute() {
+    try {
+      const index = await this.getSiteInfo();
+      return Boolean(index?.routes?.["/wp-mcp/v1/elementor/document"]);
+    } catch {
+      return false;
+    }
+  }
+
+  async assertElementorDocumentRoute() {
+    if (await this.hasElementorDocumentRoute()) return;
     throw new WpApiError(
-      "Elementor document access is unavailable until the optional MCP Elementor endpoint is installed.",
+      "Elementor document access needs the optional wp-mcp companion route.",
       {
         status: 501,
         code: "elementor_rest_unsupported",
         endpoint: "GET /wp-mcp/v1/elementor/document",
         suggestion:
-          "Use regular post_content tools, or wait for the v1.4 Elementor helper endpoint.",
-      },
-    );
-  }
-
-  /** @param {number} _id @param {Record<string, any>} _meta @returns {Promise<any>} */
-  async updatePageMeta(_id, _meta) {
-    void _id;
-    void _meta;
-    throw new WpApiError(
-      "Elementor document updates through protected post meta are not supported.",
-      {
-        status: 501,
-        code: "elementor_rest_unsupported",
-        endpoint: "POST /wp-mcp/v1/elementor/document",
-        suggestion:
-          "Do not write _elementor_data through /wp/v2/pages; WordPress silently discards it.",
+          "Install examples/mcp-wordpress-flush-cache.php (companion >= 1.2.0) in wp-content/mu-plugins/, then confirm the route appears in /wp-json/. Core REST silently discards _elementor_data writes.",
       },
     );
   }

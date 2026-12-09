@@ -1,15 +1,21 @@
 {
   "name": "@leonardobora/mcp-wordpress",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "MCP server for WordPress REST API — manage pages, posts, shortcodes and Elementor content from Claude Code.",
   "type": "module",
   "main": "src/server.js",
   "bin": {
     "mcp-wordpress": "src/server.js"
   },
+  "files": [
+    "src/",
+    "examples/",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "start": "node src/server.js",
-    "test": "node --test test/wp/client.test.js test/wp/errors.test.js test/wp/pagination.test.js test/wp/resources/posts.test.js test/wp/resources/media.test.js test/tools/shared.test.js test/tools/registry.test.js test/tools/content.test.js test/tools/content-crud.test.js test/tools/content-terms.test.js test/tools/content-media.test.js test/tools/content-blocks.test.js test/tools/blocks.test.js test/tools/revisions.test.js test/tools/widgets.test.js test/tools/site.test.js test/tools/classic.test.js test/tools/shortcodes.test.js test/format/markdown.test.js test/blocks/serialize.test.js test/blocks/address.test.js test/blocks/ad.test.js test/shortcodes/shortcodes.test.js test/portal/home.test.js",
+    "test": "node --test test/wp/client.test.js test/wp/errors.test.js test/wp/pagination.test.js test/wp/resources/posts.test.js test/wp/resources/media.test.js test/tools/shared.test.js test/tools/registry.test.js test/tools/content.test.js test/tools/content-crud.test.js test/tools/content-terms.test.js test/tools/content-media.test.js test/tools/content-blocks.test.js test/tools/blocks.test.js test/tools/revisions.test.js test/tools/widgets.test.js test/tools/site.test.js test/tools/classic.test.js test/tools/shortcodes.test.js test/tools/elementor.test.js test/format/markdown.test.js test/blocks/serialize.test.js test/blocks/address.test.js test/blocks/ad.test.js test/shortcodes/shortcodes.test.js test/portal/home.test.js",
     "test:smoke": "node test-mcp.js",
     "integration:up": "node test/integration/provision.js",
     "test:integration": "node --test test/integration/wordpress.test.js",

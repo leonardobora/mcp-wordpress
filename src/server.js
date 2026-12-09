@@ -1,10 +1,15 @@
 #!/usr/bin/env node
 // @ts-check
 
+import { readFileSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { registerAll } from "./registry.js";
 import { WPClient } from "./wp-client.js";
+
+const { version } = JSON.parse(
+  readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+);
 
 const { WP_SITE_URL, WP_USERNAME, WP_APP_PASSWORD, WP_FLUSH_ENDPOINT } =
   process.env;
@@ -23,7 +28,7 @@ const wp = new WPClient({
   flushEndpoint: WP_FLUSH_ENDPOINT || "wp-mcp/v1/flush-cache",
 });
 
-const server = new McpServer({ name: "mcp-wordpress", version: "1.3.0" });
+const server = new McpServer({ name: "mcp-wordpress", version });
 registerAll(server, { wp });
 
 async function main() {

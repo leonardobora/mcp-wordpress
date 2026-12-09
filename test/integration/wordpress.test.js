@@ -1,6 +1,7 @@
 // @ts-check
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { after, before, test } from "node:test";
@@ -326,6 +327,66 @@ test("the portal recipe rebuilds a static C-H home through the real MCP tools", 
       }),
     });
   }
+});
+
+test("Elementor document route reads and rewrites one shortcode widget", { skip: !enabled }, async () => {
+  const pageId = credentials.elementorPage;
+  const reset = await editor.request("/wp-mcp/v1/elementor/document", {
+    root: true,
+    method: "POST",
+    body: JSON.stringify({ page_id: pageId, shortcode: "[probe_shortcode]" }),
+  });
+  assert.equal(reset.success, true);
+
+  const document = await editor.request(`/wp-mcp/v1/elementor/document?page_id=${pageId}`, { root: true });
+  assert.equal(document.post_type, "page");
+  assert.equal(document.shortcode_widgets.length, 1);
+  const widgetId = document.shortcode_widgets[0].widget_id;
+  assert.equal(document.shortcode_widgets[0].shortcode, "[probe_shortcode]");
+
+  const replacement = '[probe_shortcode foo="bar" n=2]';
+  const update = await editor.request("/wp-mcp/v1/elementor/document", {
+    root: true,
+    method: "POST",
+    body: JSON.stringify({ page_id: pageId, widget_id: widgetId, shortcode: replacement }),
+  });
+  assert.equal(update.success, true);
+  assert.equal(update.previous_shortcode, "[probe_shortcode]");
+
+  const after = await editor.request(`/wp-mcp/v1/elementor/document?page_id=${pageId}`, { root: true });
+  assert.equal(after.shortcode_widgets[0].shortcode, replacement);
+
+  const meta = execFileSync("docker", [
+    "compose", "-f", path.join(directory, "docker-compose.yml"), "run", "--rm", "cli",
+    "wp", "post", "meta", "get", String(pageId), "_elementor_data", "--format=json",
+  ], { encoding: "utf8" });
+  const storedDocument = JSON.parse(JSON.parse(meta));
+  assert.equal(storedDocument[0].elements[0].settings.shortcode, replacement);
+  assert.match(String(update.save_strategy), /^(elementor_document_api|direct_meta_write)$/);
+});
+
+test("Elementor tools read through MCP and refuse an ambiguous document", { skip: !enabled }, async () => {
+  const read = await callTool("wp_elementor_get_shortcode_content", { page_id: credentials.elementorPage });
+  assert.match(read, /Shortcode widgets: 1/);
+  assert.match(read, /probe_shortcode foo="bar" n=2/);
+
+  const ambiguous = await wrap(
+    toolDefinitions.find((tool) => tool.name === "wp_elementor_update_shortcode_content"),
+    { wp: editor },
+  )({ page_id: credentials.elementorMultiPage, new_content: "[probe_three]" });
+  assert.equal(ambiguous.isError, true);
+  assert.match(ambiguous.content[0].text, /elementor_ambiguous_widget/);
+
+  const targeted = await callTool("wp_elementor_update_shortcode_content", {
+    page_id: credentials.elementorMultiPage,
+    widget_id: "w10a1b2",
+    new_content: "[probe_two_updated]",
+  });
+  assert.match(targeted, /w10a1b2 updated/);
+  const after = await editor.request(`/wp-mcp/v1/elementor/document?page_id=${credentials.elementorMultiPage}`, { root: true });
+  assert.deepEqual(after.shortcode_widgets.map((/** @type {any} */ widget) => widget.shortcode), [
+    "[probe_one]", "[probe_two_updated]",
+  ]);
 });
 
 /** Call one registered MCP definition through the same wrapper used by the server. */

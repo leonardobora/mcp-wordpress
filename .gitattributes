@@ -1,0 +1,8 @@
+# Keep the working tree identical to what npm publishes: LF everywhere.
+* text=auto eol=lf
+*.php text eol=lf
+*.png binary
+*.jpg binary
+*.gif binary
+*.zip binary
+*.tgz binary
