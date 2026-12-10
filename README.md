@@ -164,6 +164,61 @@ All supported mutations accept `dry_run:true`. Set `WP_MCP_DRY_RUN=1` to force p
 | `WP_FLUSH_ENDPOINT` | No | Custom REST endpoint for cache flush (default: `wp-mcp/v1/flush-cache`) |
 | `WP_MCP_DRY_RUN` | No | Set to `1` to force every supported mutation into dry-run mode, regardless of per-call `dry_run` |
 | `WP_MCP_CONFIRM_DESTRUCTIVE` | No | Set to `1` to require a matching dry-run immediately before any permanent (`force:true`) deletion |
+| `WP_MCP_LICENSE_KEY` | Yes\* | License key (`MWP-XXXX-XXXX-XXXX-XXXX`). \*Required unless `WP_MCP_LICENSE_ENFORCE=0` |
+| `WP_MCP_LICENSE_ENFORCE` | No | Set to `0` for unlicensed mode — skips the license check entirely |
+| `WP_MCP_LICENSE_API` | No | License service base URL (default `https://license.leonardobora.dev`) |
+| `WP_MCP_LICENSE_CACHE` | No | Cache directory (default `$XDG_CACHE_HOME/mcp-wordpress`) |
+| `WP_MCP_LICENSE_TTL_MS` | No | How long a positive licence answer is trusted (default 24h) |
+| `WP_MCP_LICENSE_GRACE_DAYS` | No | Offline grace window when the license service is unreachable (default 7 days) |
+| `WP_MCP_LICENSE_TIMEOUT_MS` | No | Per-request timeout for license checks (default 4000) |
+
+## Licensing
+
+The server checks a license before running any tool. The check is designed to be
+invisible when things are working and unambiguous when they are not:
+
+- **One call per 24 hours.** The answer is cached at
+  `~/.cache/mcp-wordpress/license.json`, so a session with hundreds of tool calls
+  performs a single license request. A cached decision is reused across processes
+  — restarting the MCP server does not cost another round trip.
+- **Offline grace.** If the license service cannot be reached and a previously
+  valid answer is on disk, the server keeps working for up to 7 days
+  (`WP_MCP_LICENSE_GRACE_DAYS`). It never grants grace past the license's own
+  expiry date, and never grants grace on a key it never validated successfully.
+- **Subscriptions.** The product is an annual subscription (card or Pix automatic
+  debit), so the license service reports `active`, `past_due`, `pending`,
+  `expired`, `revoked` or `unknown`. A `past_due` invoice keeps working for the
+  Pix grace window (due date + 3 days); after that every tool call fails with
+  `LICENSE_PAST_DUE` until the retried payment lands. The key never changes
+  across renewals or upgrades.
+- **Clear failure.** A blocked call returns a normal tool error, not a dead
+  process:
+
+  ```
+  License check failed — tool call blocked
+    Code     LICENSE_MISSING
+    Message  No license key configured for this MCP server.
+    Fix      Set WP_MCP_LICENSE_KEY in the env block of your MCP config, then restart the server.
+  ```
+
+  Codes: `LICENSE_MISSING`, `LICENSE_MALFORMED`, `LICENSE_INVALID`,
+  `LICENSE_EXPIRED`, `LICENSE_REVOKED`, `LICENSE_UNREACHABLE`, `LICENSE_PAST_DUE`,
+  `LICENSE_PENDING`.
+- **Unlicensed mode.** `WP_MCP_LICENSE_ENFORCE=0` disables the check. This is a
+  convenience switch, not a security boundary: the source is readable, so the
+  license is a good-faith mechanism (and support tool), not DRM.
+
+The issuing/verification service lives in [`license-service/`](./license-service/README.md)
+(zero dependencies, `node:http` + `node:crypto`). It turns gateway webhooks into
+keys and answers `POST /v1/license/validate`:
+
+```bash
+cd license-service
+MWP_ADMIN_TOKEN=dev-token MWP_LICENSE_PORT=8787 npm start
+# issue a key by hand (Pix sold over chat, support replacement, testing)
+curl -s localhost:8787/v1/license/issue -H 'authorization: Bearer dev-token' \
+  -H 'content-type: application/json' -d '{"duration_days": 365}'
+```
 
 ## Testing
 
@@ -186,11 +241,22 @@ npm run integration:down
 
 The integration environment uses only project-scoped containers and named volumes. `integration:down` removes those test volumes.
 
+License coverage runs with the normal suite (`test/license/`): valid, invalid and
+expired keys, the 24h cache (proved by request counts on a real license service),
+the offline grace window, and the subscription states (`pending`, `past_due`
+inside and outside the Pix window). The MCP end-to-end tests spawn the server as
+a child process and drive it over stdio, so they exercise the same path Claude
+Code does.
+
+```bash
+npm run test:license-service   # license service: webhooks, issuance, validation
+```
+
 ## What's New
 
 ### 1.4.0
 
-- **WordPress 7.1 verified** — the Docker integration suite now pins `wordpress:7.1.5-php8.3-apache` (measured: WordPress 7.1.5) with Blocksy and Elementor installed; 14 end-to-end tests and 77 unit tests pass.
+- **WordPress 7.1 verified** — the Docker integration suite now pins `wordpress:7.1.5-php8.3-apache` (measured: WordPress 7.1.5) with Blocksy and Elementor installed; 14 end-to-end tests and 77 unit tests pass (the same suite runs 95 once the license tests below are merged in).
 - **Elementor document tools are real** — `wp_elementor_get_shortcode_content` and `wp_elementor_update_shortcode_content` no longer fail unconditionally. Companion `1.2.0` adds `GET|POST wp-mcp/v1/elementor/document`, which reads the element tree, rewrites one shortcode widget, refuses ambiguous documents without a `widget_id`, and persists through Elementor's document API (`save_strategy: elementor_document_api`) with a direct-meta fallback.
 - **Tool count is measured, not grepped** — `src/registry.js` registers 80 unique `wp_*` tools at runtime; that number is what the README publishes and what `test/tools/registry.test.js` asserts.
 - **Package contents pinned** — `package.json` now declares a `files` whitelist, so the tarball ships `src/`, `examples/`, `README.md` and `LICENSE` only.

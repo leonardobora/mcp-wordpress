@@ -13,6 +13,9 @@ const transport = new StdioClientTransport({
     WP_SITE_URL: "https://offline-smoke.invalid",
     WP_USERNAME: "smoke",
     WP_APP_PASSWORD: "smoke-only",
+    // The smoke test exercises tool registration and error shaping offline, so
+    // the entitlement gate is off for this spawned server only.
+    WP_MCP_LICENSE_ENFORCE: "0",
   },
 });
 
