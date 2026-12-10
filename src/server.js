@@ -5,6 +5,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { registerAll } from "./registry.js";
 import { WPClient } from "./wp-client.js";
+import { describeLicense, licenseHealth } from "./license/guard.js";
 
 const { WP_SITE_URL, WP_USERNAME, WP_APP_PASSWORD, WP_FLUSH_ENDPOINT } =
   process.env;
@@ -27,6 +28,11 @@ const server = new McpServer({ name: "mcp-wordpress", version: "1.3.0" });
 registerAll(server, { wp });
 
 async function main() {
+  // Verify once at startup so the stderr log tells a human immediately why tool
+  // calls are being refused. A failed check does not exit: the process stays up
+  // and every tool call returns the readable license error instead.
+  const health = await licenseHealth();
+  console.error(describeLicense(health));
   await server.connect(new StdioServerTransport());
 }
 

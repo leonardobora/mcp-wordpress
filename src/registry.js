@@ -14,7 +14,9 @@ import { tools as contentBlockTools } from "./tools/content-blocks.js";
 import { tools as menuTools } from "./tools/menus.js";
 import { tools as settingsTools } from "./tools/settings.js";
 import { tools as patternTools } from "./tools/patterns.js";
-import { wrap } from "./tools/_shared.js";
+import { fail, wrap } from "./tools/_shared.js";
+import { assertLicense } from "./license/guard.js";
+import { formatLicenseError, LicenseError } from "./license/errors.js";
 
 export const tools = [
   ...contentTools,
@@ -33,6 +35,24 @@ export const tools = [
   ...siteTools,
 ];
 
+/**
+ * Entitlement gate. Applied at registration so every tool the server exposes is
+ * covered by one place, and a licence failure comes back as a normal tool error
+ * (isError + readable text) instead of a dead process or a stack trace.
+ * @param {(args: any) => Promise<any>} handler
+ */
+function gated(handler) {
+  return async (/** @type {any} */ args) => {
+    try {
+      await assertLicense();
+    } catch (error) {
+      if (error instanceof LicenseError) return fail(formatLicenseError(error));
+      throw error;
+    }
+    return handler(args);
+  };
+}
+
 /** @param {any} server @param {{wp: any}} context */
 export function registerAll(server, context) {
   const names = new Set();
@@ -47,7 +67,7 @@ export function registerAll(server, context) {
         description: definition.description,
         inputSchema: definition.schema,
       },
-      wrap(definition, context),
+      gated(wrap(definition, context)),
     );
   }
 }

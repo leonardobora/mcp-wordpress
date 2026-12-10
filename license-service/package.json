@@ -1,0 +1,19 @@
+{
+  "name": "@leonardobora/mcp-wordpress-license",
+  "version": "0.1.0",
+  "description": "License issuance and validation service for @leonardobora/mcp-wordpress (key -> status, Stripe/Pix webhooks, 24h client cache contract).",
+  "type": "module",
+  "main": "src/main.js",
+  "bin": {
+    "mwp-license": "src/main.js"
+  },
+  "private": true,
+  "scripts": {
+    "start": "node src/main.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "license": "UNLICENSED"
+}

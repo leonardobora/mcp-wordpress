@@ -9,7 +9,8 @@
   },
   "scripts": {
     "start": "node src/server.js",
-    "test": "node --test test/wp/client.test.js test/wp/errors.test.js test/wp/pagination.test.js test/wp/resources/posts.test.js test/wp/resources/media.test.js test/tools/shared.test.js test/tools/registry.test.js test/tools/content.test.js test/tools/content-crud.test.js test/tools/content-terms.test.js test/tools/content-media.test.js test/tools/content-blocks.test.js test/tools/blocks.test.js test/tools/revisions.test.js test/tools/widgets.test.js test/tools/site.test.js test/tools/classic.test.js test/tools/shortcodes.test.js test/format/markdown.test.js test/blocks/serialize.test.js test/blocks/address.test.js test/blocks/ad.test.js test/shortcodes/shortcodes.test.js test/portal/home.test.js",
+    "test": "node --test test/wp/client.test.js test/wp/errors.test.js test/wp/pagination.test.js test/wp/resources/posts.test.js test/wp/resources/media.test.js test/tools/shared.test.js test/tools/registry.test.js test/tools/content.test.js test/tools/content-crud.test.js test/tools/content-terms.test.js test/tools/content-media.test.js test/tools/content-blocks.test.js test/tools/blocks.test.js test/tools/revisions.test.js test/tools/widgets.test.js test/tools/site.test.js test/tools/classic.test.js test/tools/shortcodes.test.js test/format/markdown.test.js test/blocks/serialize.test.js test/blocks/address.test.js test/blocks/ad.test.js test/shortcodes/shortcodes.test.js test/portal/home.test.js test/license/verify.test.js test/license/mcp-e2e.test.js",
+    "test:license-service": "node --test license-service/test/*.test.js",
     "test:smoke": "node test-mcp.js",
     "integration:up": "node test/integration/provision.js",
     "test:integration": "node --test test/integration/wordpress.test.js",

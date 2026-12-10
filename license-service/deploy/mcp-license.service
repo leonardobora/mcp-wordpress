@@ -1,0 +1,30 @@
+[Unit]
+Description=mcp-wordpress license service
+Documentation=https://github.com/leonardobora/mcp-wordpress/tree/main/license-service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=mwp-license
+Group=mwp-license
+WorkingDirectory=/srv/mcp-license
+EnvironmentFile=/srv/mcp-license/mcp-license.env
+ExecStart=/usr/bin/node /srv/mcp-license/license-service/src/main.js
+Restart=always
+RestartSec=3
+# Hardening: the service only needs its own data directory.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/srv/mcp-license/data
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target
