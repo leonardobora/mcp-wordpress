@@ -164,8 +164,8 @@ All supported mutations accept `dry_run:true`. Set `WP_MCP_DRY_RUN=1` to force p
 | `WP_FLUSH_ENDPOINT` | No | Custom REST endpoint for cache flush (default: `wp-mcp/v1/flush-cache`) |
 | `WP_MCP_DRY_RUN` | No | Set to `1` to force every supported mutation into dry-run mode, regardless of per-call `dry_run` |
 | `WP_MCP_CONFIRM_DESTRUCTIVE` | No | Set to `1` to require a matching dry-run immediately before any permanent (`force:true`) deletion |
-| `WP_MCP_LICENSE_KEY` | Yes\* | License key (`MWP-XXXX-XXXX-XXXX-XXXX`). \*Required unless `WP_MCP_LICENSE_ENFORCE=0` |
-| `WP_MCP_LICENSE_ENFORCE` | No | Set to `0` for unlicensed mode — skips the license check entirely |
+| `WP_MCP_LICENSE_KEY` | No | License key (`MWP-XXXX-XXXX-XXXX-XXXX`). Required only when `WP_MCP_LICENSE_ENFORCE=1` |
+| `WP_MCP_LICENSE_ENFORCE` | No | Set to `1` to enable the license check. **Off by default** — unlicensed mode is the default until the license service is generally available |
 | `WP_MCP_LICENSE_API` | No | License service base URL (default `https://license.leonardobora.dev`) |
 | `WP_MCP_LICENSE_CACHE` | No | Cache directory (default `$XDG_CACHE_HOME/mcp-wordpress`) |
 | `WP_MCP_LICENSE_TTL_MS` | No | How long a positive licence answer is trusted (default 24h) |

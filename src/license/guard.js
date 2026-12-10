@@ -23,8 +23,11 @@ let inFlight = null;
 
 /** @param {NodeJS.ProcessEnv} [env] */
 export function enforcementDisabled(env = process.env) {
-  const flag = String(env.WP_MCP_LICENSE_ENFORCE ?? "1").trim().toLowerCase();
-  return flag === "0" || flag === "false" || flag === "no" || flag === "off";
+  const flag = String(env.WP_MCP_LICENSE_ENFORCE ?? "0").trim().toLowerCase();
+  // Opt-in: enforcement only when explicitly enabled. Defaulting to "on" bricked
+  // every install the moment the licence API was unreachable — a paywall whose
+  // only fix instruction is a dead URL is worse than no paywall.
+  return !(flag === "1" || flag === "true" || flag === "yes" || flag === "on");
 }
 
 /**

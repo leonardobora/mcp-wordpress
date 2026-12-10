@@ -1,6 +1,6 @@
 {
   "name": "@leonardobora/mcp-wordpress",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "MCP server for WordPress REST API — manage pages, posts, shortcodes and Elementor content from Claude Code.",
   "type": "module",
   "main": "src/server.js",

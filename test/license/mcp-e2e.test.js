@@ -61,6 +61,9 @@ function baseEnv(wpUrl, url, cache, extra = {}) {
     WP_MCP_LICENSE_API: url,
     WP_MCP_LICENSE_CACHE: cache,
     WP_MCP_LICENSE_TIMEOUT_MS: "2000",
+    // Enforcement is opt-in since 1.4.1, so every licence test states it
+    // explicitly instead of inheriting a default that can flip under it.
+    WP_MCP_LICENSE_ENFORCE: "1",
     ...extra,
   };
 }

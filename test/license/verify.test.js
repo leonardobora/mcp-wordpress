@@ -26,6 +26,9 @@ function env(dir, url, extra = {}) {
   return {
     WP_MCP_LICENSE_API: url,
     WP_MCP_LICENSE_CACHE: dir,
+    // Enforcement is opt-in since 1.4.1: tests that exercise it say so, instead
+    // of inheriting a default that can flip and silently turn them into no-ops.
+    WP_MCP_LICENSE_ENFORCE: "1",
     ...extra,
   };
 }
