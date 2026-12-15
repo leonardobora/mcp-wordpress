@@ -21,6 +21,7 @@ permissions:
 
 env:
   LABEL: upgrade-watch
+  LABEL_DIGEST: upgrade-watch-digest
   ASSIGNEE: leonardobora
 
 jobs:
@@ -68,6 +69,7 @@ jobs:
         env:
           DIGEST: ${{ steps.watch.outputs.digest }}
           LABEL_NAME: ${{ env.LABEL }}
+          LABEL_DIGEST_NAME: ${{ env.LABEL_DIGEST }}
           ASSIGNEE_LOGIN: ${{ env.ASSIGNEE }}
         with:
           script: |
@@ -75,22 +77,10 @@ jobs:
             const body = fs.readFileSync('report.md', 'utf8');
             const digest = process.env.DIGEST;
             const label = process.env.LABEL_NAME;
-            const { data: issues } = await github.rest.issues.listForRepo({
-              owner: context.repo.owner, repo: context.repo.repo,
-              state: 'all', labels: label, per_page: 50,
-            });
-            if (issues.some((i) => (i.body || '').includes(`watch-digest: ${digest}`))) {
-              console.log(`sem mudança (digest ${digest} já foi reportado) — nada a fazer`);
-              return;
-            }
-            for (const i of issues.filter((x) => x.state === 'open')) {
-              await github.rest.issues.update({
-                owner: context.repo.owner, repo: context.repo.repo,
-                issue_number: i.number, state: 'closed',
-              });
-            }
-            // Garante o label: a API devolve 422 se ele não existir no repo.
-            for (const name of [label, 'needs-triage']) {
+            const digestLabel = process.env.LABEL_DIGEST_NAME;
+
+            // Garante os labels: a API devolve 422 se não existirem no repo.
+            for (const name of [label, digestLabel, 'needs-triage']) {
               try {
                 await github.rest.issues.createLabel({
                   owner: context.repo.owner, repo: context.repo.repo,
@@ -100,10 +90,28 @@ jobs:
                 if (e.status !== 422) throw e;
               }
             }
+
+            // Só issues de DIGEST (label próprio). A issue de integração usa o label
+            // `upgrade-watch` sem o de digest — um digest novo não pode fechá-la.
+            const { data: digestIssues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner, repo: context.repo.repo,
+              state: 'all', labels: digestLabel, per_page: 50,
+            });
+            if (digestIssues.some((i) => (i.body || '').includes(`watch-digest: ${digest}`))) {
+              console.log(`sem mudança (digest ${digest} já foi reportado) — nada a fazer`);
+              return;
+            }
+            for (const i of digestIssues.filter((x) => x.state === 'open')) {
+              await github.rest.issues.update({
+                owner: context.repo.owner, repo: context.repo.repo,
+                issue_number: i.number, state: 'closed',
+              });
+            }
             const { data: created } = await github.rest.issues.create({
               owner: context.repo.owner, repo: context.repo.repo,
               title: `upgrade-watch ${new Date().toISOString().slice(0, 10)} (${digest})`,
-              body, labels: [label, 'needs-triage'], assignees: [process.env.ASSIGNEE_LOGIN],
+              body, labels: [label, digestLabel, 'needs-triage'],
+              assignees: [process.env.ASSIGNEE_LOGIN],
             });
             console.log(`issue #${created.number} criada`);
 
@@ -124,8 +132,15 @@ jobs:
       - name: Trocar a imagem pinada por latest só neste run
         run: |
           set -euo pipefail
-          sed -i -E 's|image: wordpress:[^ ]+$|image: wordpress:latest|' test/integration/docker-compose.yml
-          grep -n 'image: wordpress' test/integration/docker-compose.yml
+          f=test/integration/docker-compose.yml
+          # Só a tag NUMÉRICA do serviço wordpress. Casar `wordpress:` sem exigir dígito
+          # também pegaria `wordpress:cli-php8.3` e transformaria o CLI em imagem apache.
+          sed -i -E 's|image: wordpress:[0-9][^ ]*$|image: wordpress:latest|' "$f"
+          echo '--- depois do sed:'
+          grep -n 'image: wordpress' "$f"
+          # Falha alto se o cli foi tocado por engano.
+          grep -q 'image: wordpress:cli-php8.3' "$f" || { echo 'ERRO: serviço cli foi alterado pelo sed' >&2; exit 1; }
+          grep -q 'image: wordpress:latest' "$f" || { echo 'ERRO: serviço wordpress não foi trocado' >&2; exit 1; }
 
       - name: Subir e testar
         id: it
@@ -134,8 +149,9 @@ jobs:
           WP_MCP_IT: "1"
         run: |
           set -euo pipefail
-          npm run integration:up
-          npm run test:integration 2>&1 | tee integration.log
+          : > integration.log
+          npm run integration:up 2>&1 | tee -a integration.log
+          npm run test:integration 2>&1 | tee -a integration.log
 
       - name: Derrubar
         if: always()
@@ -153,10 +169,30 @@ jobs:
             const tail = fs.existsSync('integration.log')
               ? fs.readFileSync('integration.log', 'utf8').split('\n').slice(-80).join('\n')
               : '(sem log)';
+            const marker = '<!-- integration-latest -->';
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+
+            // Não reabre issue toda semana: comenta na que já está aberta.
+            const { data: open } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner, repo: context.repo.repo,
+              state: 'open', labels: process.env.LABEL_NAME, per_page: 50,
+            });
+            const existing = open.find((i) => (i.body || '').includes(marker));
+            if (existing) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner, repo: context.repo.repo,
+                issue_number: existing.number,
+                body: `Falhou de novo no run ${runUrl}\n\n\`\`\`\n${tail}\n\`\`\``,
+              });
+              console.log(`já existe a issue #${existing.number} — comentário adicionado`);
+              return;
+            }
+
             const body = [
+              marker,
               '# upgrade-watch — integração contra WordPress latest falhou',
               '',
-              `Run: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              `Run: ${runUrl}`,
               '',
               'A suíte que roda contra a imagem `wordpress:latest` quebrou. Isso é ação, não digest:',
               'é sinal de que o MCP precisa mudar antes do próximo upgrade.',
