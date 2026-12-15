@@ -59,7 +59,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          node scripts/upgrade-watch.mjs --previous previous.json > report.md 2> watch.log
+          node scripts/upgrade-watch.js --previous previous.json > report.md 2> watch.log
           cat watch.log
           digest=$(grep -o 'watch-digest: [a-f0-9]*' report.md | awk '{print $2}')
           echo "digest=$digest" >> "$GITHUB_OUTPUT"

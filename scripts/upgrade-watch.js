@@ -1,6 +1,5 @@
-#!/usr/bin/env node
 /**
- * upgrade-watch.mjs — vigia de mudança upstream do @leonardobora/mcp-wordpress.
+ * upgrade-watch.js — vigia de mudança upstream do @leonardobora/mcp-wordpress.
  *
  * Não instala, não commita, não abre PR. Compara o mundo (npm, wp.org, GitHub)
  * contra o último estado visto (lido de fora, via --previous) e imprime um
