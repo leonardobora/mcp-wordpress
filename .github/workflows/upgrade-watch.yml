@@ -1,0 +1,174 @@
+name: Upgrade watch
+
+# Vigia de mudança upstream do @leonardobora/mcp-wordpress.
+# Duas classes de sinal, separadas de propósito (veredito do @forge):
+#   - versions      : deltas de versão (npm diretos, linha v2 do SDK, WP core, Elementor)
+#                     -> UM digest semanal, issue única, dedupe por payload canônico
+#   - integration   : suíte de integração contra WordPress latest que falhou
+#                     -> issue própria na hora, porque isso é ação
+# Nada aqui instala dependência no repo, abre PR ou faz merge.
+# Permissão: contents: read, issues: write. O estado vai e volta pelo corpo da issue.
+
+on:
+  schedule:
+    # segunda 08:17 BRT (11:17 UTC) — cron do GitHub atrasa sob carga e pode pular
+    - cron: "17 11 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  LABEL: upgrade-watch
+  ASSIGNEE: leonardobora
+
+jobs:
+  versions:
+    name: Deltas de versão (digest semanal)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Ler o estado anterior da última issue
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner, repo: context.repo.repo,
+              state: 'all', labels: process.env.LABEL, per_page: 30,
+              sort: 'created', direction: 'desc',
+            });
+            let state = '';
+            for (const it of issues) {
+              const m = (it.body || '').match(/<!-- upgrade-watch-state:(.*?) -->/s);
+              if (m) { state = m[1]; break; }
+            }
+            fs.writeFileSync('previous.json', state || '');
+            console.log(state ? 'estado anterior carregado' : 'sem estado anterior — primeiro run');
+
+      - name: Rodar o vigia
+        id: watch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          node scripts/upgrade-watch.mjs --previous previous.json > report.md 2> watch.log
+          cat watch.log
+          digest=$(grep -o 'watch-digest: [a-f0-9]*' report.md | awk '{print $2}')
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Abrir a issue quando o payload mudou
+        uses: actions/github-script@v7
+        env:
+          DIGEST: ${{ steps.watch.outputs.digest }}
+          LABEL_NAME: ${{ env.LABEL }}
+          ASSIGNEE_LOGIN: ${{ env.ASSIGNEE }}
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('report.md', 'utf8');
+            const digest = process.env.DIGEST;
+            const label = process.env.LABEL_NAME;
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner, repo: context.repo.repo,
+              state: 'all', labels: label, per_page: 50,
+            });
+            if (issues.some((i) => (i.body || '').includes(`watch-digest: ${digest}`))) {
+              console.log(`sem mudança (digest ${digest} já foi reportado) — nada a fazer`);
+              return;
+            }
+            for (const i of issues.filter((x) => x.state === 'open')) {
+              await github.rest.issues.update({
+                owner: context.repo.owner, repo: context.repo.repo,
+                issue_number: i.number, state: 'closed',
+              });
+            }
+            // Garante o label: a API devolve 422 se ele não existir no repo.
+            for (const name of [label, 'needs-triage']) {
+              try {
+                await github.rest.issues.createLabel({
+                  owner: context.repo.owner, repo: context.repo.repo,
+                  name, color: '0e8a16', description: 'vigia de upgrade upstream',
+                });
+              } catch (e) {
+                if (e.status !== 422) throw e;
+              }
+            }
+            const { data: created } = await github.rest.issues.create({
+              owner: context.repo.owner, repo: context.repo.repo,
+              title: `upgrade-watch ${new Date().toISOString().slice(0, 10)} (${digest})`,
+              body, labels: [label, 'needs-triage'], assignees: [process.env.ASSIGNEE_LOGIN],
+            });
+            console.log(`issue #${created.number} criada`);
+
+  integration-latest:
+    name: Integração contra WordPress latest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar
+        run: npm ci
+
+      - name: Trocar a imagem pinada por latest só neste run
+        run: |
+          set -euo pipefail
+          sed -i -E 's|image: wordpress:[^ ]+$|image: wordpress:latest|' test/integration/docker-compose.yml
+          grep -n 'image: wordpress' test/integration/docker-compose.yml
+
+      - name: Subir e testar
+        id: it
+        continue-on-error: true
+        env:
+          WP_MCP_IT: "1"
+        run: |
+          set -euo pipefail
+          npm run integration:up
+          npm run test:integration 2>&1 | tee integration.log
+
+      - name: Derrubar
+        if: always()
+        run: npm run integration:down || true
+
+      - name: Issue própria quando a suíte quebra
+        if: steps.it.outcome == 'failure'
+        uses: actions/github-script@v7
+        env:
+          LABEL_NAME: ${{ env.LABEL }}
+          ASSIGNEE_LOGIN: ${{ env.ASSIGNEE }}
+        with:
+          script: |
+            const fs = require('fs');
+            const tail = fs.existsSync('integration.log')
+              ? fs.readFileSync('integration.log', 'utf8').split('\n').slice(-80).join('\n')
+              : '(sem log)';
+            const body = [
+              '# upgrade-watch — integração contra WordPress latest falhou',
+              '',
+              `Run: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              '',
+              'A suíte que roda contra a imagem `wordpress:latest` quebrou. Isso é ação, não digest:',
+              'é sinal de que o MCP precisa mudar antes do próximo upgrade.',
+              '',
+              '```',
+              tail,
+              '```',
+            ].join('\n');
+            const { data: created } = await github.rest.issues.create({
+              owner: context.repo.owner, repo: context.repo.repo,
+              title: `upgrade-watch: integração contra WP latest falhou (${new Date().toISOString().slice(0, 10)})`,
+              body, labels: [process.env.LABEL_NAME, 'needs-triage'],
+              assignees: [process.env.ASSIGNEE_LOGIN].filter(Boolean),
+            });
+            console.log(`issue #${created.number} criada`);
